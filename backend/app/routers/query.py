@@ -1,5 +1,8 @@
 import time
+from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import Response
+from pydantic import BaseModel
 from ..models import QueryRequest, QueryResponse, CustomCodeRequest, SafetyResult
 from .datasets import DATASETS_CACHE, METADATA_CACHE, POSTGRES_CONFIGS
 from ..engine.generator import generate_code_and_reasoning
@@ -10,11 +13,12 @@ from ..engine.executor import (
     execute_pandas_safe,
     df_to_json_result
 )
-from ..engine.insights import generate_chart_spec, generate_insights
+from ..engine.insights import generate_chart_spec, generate_insights, generate_chart_and_insights
+from ..engine.pdf_report import generate_analysis_pdf
 
 router = APIRouter(prefix="/api/query", tags=["query"])
 
-@router.post("/execute", response_model=QueryResponse)
+@router.post("/execute", response_model=QueryResponse, response_model_exclude_none=True)
 def execute_natural_language_query(req: QueryRequest):
     """Translates a natural language question into SQL or Pandas, validates safety, executes, and returns table, chart, and insights."""
     if req.dataset_id not in DATASETS_CACHE:
@@ -162,8 +166,14 @@ def execute_natural_language_query(req: QueryRequest):
     except Exception:
         pass
 
-    chart_spec = generate_chart_spec(res_df, req.question)
-    insights = generate_insights(res_df, req.question)
+    chart_spec, insights = generate_chart_and_insights(
+        res_df,
+        req.question,
+        provider=req.provider,
+        api_key=req.api_key,
+        model_name=req.model_name,
+        base_url=req.base_url,
+    )
 
     return QueryResponse(
         success=True,
@@ -176,6 +186,8 @@ def execute_natural_language_query(req: QueryRequest):
         total_rows=total_rows,
         execution_time_ms=exec_time,
         safety=safety_status,
+        chart_type=chart_spec.chart_type,
+        chart_data=None if chart_spec.chart_type == "none" else chart_spec.data,
         chart=chart_spec,
         insight=insights,
         error=None
@@ -196,7 +208,7 @@ def validate_prompt_only(req: QueryRequest):
     }
 
 
-@router.post("/run-custom", response_model=QueryResponse)
+@router.post("/run-custom", response_model=QueryResponse, response_model_exclude_none=True)
 def run_custom_user_code(req: CustomCodeRequest):
     """Executes user-edited SQL or Pandas code with the same AST and sandbox safety constraints."""
     if req.dataset_id not in DATASETS_CACHE:
@@ -272,7 +284,51 @@ def run_custom_user_code(req: CustomCodeRequest):
         total_rows=total_rows,
         execution_time_ms=exec_time,
         safety=safety_status,
+        chart_type=chart_spec.chart_type,
+        chart_data=None if chart_spec.chart_type == "none" else chart_spec.data,
         chart=chart_spec,
         insight=insights,
         error=None
+    )
+
+
+class ExportPdfRequest(BaseModel):
+    dataset_name: str = ""
+    row_count: Optional[int] = None
+    question: str = ""
+    insight: Optional[Dict[str, Any]] = None
+    columns: Optional[List[Dict[str, Any]]] = None
+    rows: Optional[List[Dict[str, Any]]] = None
+    total_rows: Optional[int] = None
+    code: str = ""
+    code_type: str = ""
+    chart_type: str = "none"
+    chart_image: Optional[str] = None
+    chart_width: int = 0
+    chart_height: int = 0
+
+
+@router.post("/export-pdf")
+def export_analysis_pdf(req: ExportPdfRequest):
+    """Generates and returns an immediate downloadable PDF analysis report."""
+    pdf_bytes = generate_analysis_pdf(
+        dataset_name=req.dataset_name,
+        row_count=req.row_count,
+        question=req.question,
+        insight=req.insight,
+        columns=req.columns,
+        rows=req.rows,
+        total_rows=req.total_rows,
+        code=req.code,
+        code_type=req.code_type,
+        chart_type=req.chart_type,
+        chart_image=req.chart_image,
+        chart_width=req.chart_width,
+        chart_height=req.chart_height,
+    )
+    filename = f"text2insight_report_{int(time.time())}.pdf"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

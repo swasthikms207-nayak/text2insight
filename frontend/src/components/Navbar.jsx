@@ -9,7 +9,7 @@ export default function Navbar({
   loading
 }) {
   return (
-    <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E2E8F0] shadow-xs">
+    <header className="no-print sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E2E8F0] shadow-xs">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           
@@ -25,11 +25,8 @@ export default function Navbar({
             <div>
               <div className="flex items-center space-x-2">
                 <span className="font-bold text-lg text-[#1A73E8] tracking-tight">Text2Insight</span>
-                <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-[#E8F0FE] text-[#1A73E8] tracking-wider border border-[#D2E3FC]">
-                  AI Analyst
-                </span>
               </div>
-              <p className="text-xs text-[#5F6368] hidden sm:block">Natural Language Data Intelligence & Sandbox</p>
+              <p className="text-xs text-[#5F6368] hidden sm:block">Autonomous Natural Language Interface for E-Commerce Data Analysis and Visualization</p>
             </div>
           </div>
 

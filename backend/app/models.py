@@ -70,6 +70,8 @@ class QueryResponse(BaseModel):
     total_rows: int = 0
     execution_time_ms: float = 0.0
     safety: Optional[SafetyResult] = None
+    chart_type: str = "none"
+    chart_data: Optional[List[Dict[str, Any]]] = None
     chart: ChartSpec
     insight: InsightReport
     error: Optional[str] = None

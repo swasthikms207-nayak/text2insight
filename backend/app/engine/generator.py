@@ -359,3 +359,107 @@ def generate_code_and_reasoning(
     # If all providers failed, raise clear combined error
     raise RuntimeError(f"All LLM generation attempts failed:\n" + "\n".join(f"- {err}" for err in errors))
 
+
+def _extract_json_dict(content: str) -> Optional[Dict[str, Any]]:
+    raw = (content or "").strip()
+    if raw.startswith("```"):
+        lines = raw.split("\n")
+        if lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip().startswith("```"):
+            lines = lines[:-1]
+        raw = "\n".join(lines).strip()
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, dict):
+            return parsed
+    except Exception:
+        pass
+    m = re.search(r"\{.*\}", content or "", re.DOTALL)
+    if m:
+        try:
+            parsed = json.loads(m.group(0))
+            if isinstance(parsed, dict):
+                return parsed
+        except Exception:
+            pass
+    return None
+
+
+def call_llm_json(
+    prompt: str,
+    provider: str = "groq",
+    api_key: Optional[str] = None,
+    model_name: Optional[str] = None,
+    base_url: Optional[str] = None,
+    timeout: int = 12,
+) -> Optional[Dict[str, Any]]:
+    """Makes one small LLM call expecting a JSON object response; returns None on failure."""
+    groq_key = (api_key if provider == "groq" else None) or os.getenv("GROQ_API_KEY") or BACKEND_DEFAULT_GROQ_KEY
+    gemini_key = (api_key if provider == "gemini" else None) or os.getenv("GEMINI_API_KEY") or BACKEND_DEFAULT_GEMINI_KEY
+
+    if provider == "local_ollama":
+        chain = ["local_ollama", "groq", "gemini"]
+    elif provider == "gemini":
+        chain = ["gemini", "groq", "local_ollama"]
+    else:
+        chain = ["groq", "gemini", "local_ollama"]
+
+    for prov in chain:
+        try:
+            if prov == "groq" and (groq_key or api_key):
+                key = groq_key or api_key
+                resp = requests.post(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                    json={
+                        "model": model_name if provider == "groq" and model_name else "openai/gpt-oss-120b",
+                        "messages": [{"role": "user", "content": prompt}],
+                        "temperature": 0.1,
+                    },
+                    timeout=timeout,
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    content = data["choices"][0]["message"]["content"]
+                    parsed = _extract_json_dict(content)
+                    if parsed:
+                        return parsed
+            elif prov == "gemini" and (gemini_key or api_key):
+                key = gemini_key or api_key
+                target = model_name if (provider == "gemini" and model_name) else "gemini-4-hydrogen"
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{target}:generateContent?key={key}"
+                resp = requests.post(
+                    url,
+                    headers={"Content-Type": "application/json"},
+                    json={"contents": [{"parts": [{"text": prompt}]}]},
+                    timeout=timeout,
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    content = data["candidates"][0]["content"]["parts"][0]["text"]
+                    parsed = _extract_json_dict(content)
+                    if parsed:
+                        return parsed
+            elif prov == "local_ollama" and (base_url or provider == "local_ollama"):
+                b_url = (base_url or "http://localhost:11434/v1").rstrip("/")
+                resp = requests.post(
+                    f"{b_url}/chat/completions",
+                    headers={"Content-Type": "application/json"},
+                    json={
+                        "model": model_name or "text2insight-qwen",
+                        "messages": [{"role": "user", "content": prompt}],
+                        "temperature": 0.1,
+                    },
+                    timeout=timeout,
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    content = data["choices"][0]["message"]["content"]
+                    parsed = _extract_json_dict(content)
+                    if parsed:
+                        return parsed
+        except Exception:
+            continue
+    return None
+

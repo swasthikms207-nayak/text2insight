@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   BarChart, Bar,
   LineChart, Line,
@@ -17,7 +17,7 @@ const MONO_BLUE_PALETTE = [
   '#1557B0', // Deep Indigo Blue
   '#8AB4F8', // Soft Sky Blue
   '#0D47A1', // Navy Midnight Blue
-  '#669DF6', // Vibrant Cornflower Blue
+  '#1A73E8', // Vibrant Cornflower Blue
   '#AECBFA', // Pale Ice Blue
   '#174EA6'  // Slate Royal Blue
 ];
@@ -45,18 +45,33 @@ const CustomTooltip = ({ active, payload, label }) => {
 };
 
 export default function ChartView({ chartSpec }) {
-  if (!chartSpec || !chartSpec.data || chartSpec.data.length === 0) {
-    return (
-      <div className="bg-white rounded-2xl border border-[#D2E3FC] p-8 text-center text-xs text-[#5F6368]">
-        No chart visualization available for this result.
-      </div>
-    );
+  if (!chartSpec || chartSpec.chart_type === 'none' || !chartSpec.data || chartSpec.data.length === 0) {
+    return null;
   }
 
-  // Active chart type toggle
-  const [selectedType, setSelectedType] = useState(chartSpec.chart_type || 'bar');
-
   const { x_key, y_keys = [], labels = {}, data = [] } = chartSpec;
+
+  const allKeys = useMemo(() => (data.length > 0 ? Object.keys(data[0]) : []), [data]);
+  const numericKeys = useMemo(
+    () =>
+      allKeys.filter((k) =>
+        data.some((row) => typeof row[k] === 'number' && Number.isFinite(row[k]))
+      ),
+    [allKeys, data]
+  );
+
+  // Active chart type and axis overrides
+  const [selectedType, setSelectedType] = useState(chartSpec.chart_type || 'bar');
+  const [selectedX, setSelectedX] = useState(x_key || allKeys[0] || '');
+  const [selectedY, setSelectedY] = useState(y_keys[0] || numericKeys[0] || allKeys[1] || '');
+
+  useEffect(() => {
+    setSelectedType(chartSpec.chart_type || 'bar');
+    setSelectedX(x_key || allKeys[0] || '');
+    setSelectedY(y_keys[0] || numericKeys[0] || allKeys[1] || '');
+  }, [chartSpec, x_key, y_keys, allKeys, numericKeys]);
+
+  const activeYKeys = selectedY ? [selectedY] : y_keys;
 
   return (
     <div className="bg-white rounded-2xl border border-[#D2E3FC] p-5 shadow-xs transition-all space-y-4">
@@ -73,52 +88,58 @@ export default function ChartView({ chartSpec }) {
           )}
         </div>
 
-        {/* Chart Switcher Buttons */}
-        <div className="flex items-center bg-[#F8FAFD] border border-[#E2E8F0] p-1 rounded-xl gap-0.5">
-          <button
-            onClick={() => setSelectedType('bar')}
-            className={`p-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer flex items-center gap-1 ${
-              selectedType === 'bar' ? 'bg-[#1A73E8] text-white shadow-2xs' : 'text-[#5F6368] hover:text-[#1E293B]'
-            }`}
-            title="Bar Chart"
-          >
-            <BarChart3 className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Bar</span>
-          </button>
-
-          <button
-            onClick={() => setSelectedType('line')}
-            className={`p-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer flex items-center gap-1 ${
-              selectedType === 'line' ? 'bg-[#1A73E8] text-white shadow-2xs' : 'text-[#5F6368] hover:text-[#1E293B]'
-            }`}
-            title="Line Chart"
-          >
-            <LineIcon className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Line</span>
-          </button>
-
-          <button
-            onClick={() => setSelectedType('area')}
-            className={`p-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer flex items-center gap-1 ${
-              selectedType === 'area' ? 'bg-[#1A73E8] text-white shadow-2xs' : 'text-[#5F6368] hover:text-[#1E293B]'
-            }`}
-            title="Area Chart"
-          >
-            <Activity className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Area</span>
-          </button>
-
-          {data.length <= 10 && (
-            <button
-              onClick={() => setSelectedType('pie')}
-              className={`p-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer flex items-center gap-1 ${
-                selectedType === 'pie' ? 'bg-[#1A73E8] text-white shadow-2xs' : 'text-[#5F6368] hover:text-[#1E293B]'
-              }`}
-              title="Donut / Pie Chart"
+        {/* Chart Type & Axis Override Dropdowns */}
+        <div className="no-print flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 bg-[#F8FAFD] border border-[#E2E8F0] rounded-xl px-2.5 py-1">
+            <span className="text-[11px] font-medium text-[#5F6368]">Type</span>
+            <select
+              value={selectedType}
+              onChange={(e) => setSelectedType(e.target.value)}
+              aria-label="Chart Type"
+              className="text-xs font-semibold text-[#1E293B] bg-white focus:outline-hidden cursor-pointer"
             >
-              <PieIcon className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Pie</span>
-            </button>
+              <option value="bar">Bar</option>
+              <option value="line">Line</option>
+              <option value="area">Area</option>
+              {data.length <= 10 && <option value="pie">Pie</option>}
+              <option value="scatter">Scatter</option>
+            </select>
+          </div>
+
+          {allKeys.length > 0 && (
+            <div className="flex items-center gap-1.5 bg-[#F8FAFD] border border-[#E2E8F0] rounded-xl px-2.5 py-1">
+              <span className="text-[11px] font-medium text-[#5F6368]">X</span>
+              <select
+                value={selectedX}
+                onChange={(e) => setSelectedX(e.target.value)}
+                aria-label="X-Axis Column"
+                className="text-xs font-semibold text-[#1E293B] bg-white focus:outline-hidden cursor-pointer max-w-[130px]"
+              >
+                {allKeys.map((col) => (
+                  <option key={col} value={col}>
+                    {labels[col] || col}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {(numericKeys.length > 0 || allKeys.length > 0) && (
+            <div className="flex items-center gap-1.5 bg-[#F8FAFD] border border-[#E2E8F0] rounded-xl px-2.5 py-1">
+              <span className="text-[11px] font-medium text-[#5F6368]">Y</span>
+              <select
+                value={selectedY}
+                onChange={(e) => setSelectedY(e.target.value)}
+                aria-label="Y-Axis Column"
+                className="text-xs font-semibold text-[#1E293B] bg-white focus:outline-hidden cursor-pointer max-w-[130px]"
+              >
+                {(numericKeys.length > 0 ? numericKeys : allKeys).map((col) => (
+                  <option key={col} value={col}>
+                    {labels[col] || col}
+                  </option>
+                ))}
+              </select>
+            </div>
           )}
         </div>
       </div>
@@ -130,7 +151,7 @@ export default function ChartView({ chartSpec }) {
             <BarChart data={data} margin={{ top: 10, right: 20, left: 0, bottom: 25 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
               <XAxis
-                dataKey={x_key}
+                dataKey={selectedX}
                 tick={{ fontSize: 11, fill: '#64748B' }}
                 axisLine={{ stroke: '#CBD5E1' }}
                 tickLine={false}
@@ -145,8 +166,8 @@ export default function ChartView({ chartSpec }) {
                 tickFormatter={(val) => (val >= 1000 ? `${(val / 1000).toFixed(1)}k` : val)}
               />
               <Tooltip content={<CustomTooltip />} />
-              {y_keys.length > 1 && <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }} />}
-              {y_keys.map((yKey, index) => (
+              {activeYKeys.length > 1 && <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }} />}
+              {activeYKeys.map((yKey, index) => (
                 <Bar
                   key={yKey}
                   dataKey={yKey}
@@ -163,7 +184,7 @@ export default function ChartView({ chartSpec }) {
             <LineChart data={data} margin={{ top: 10, right: 20, left: 0, bottom: 25 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
               <XAxis
-                dataKey={x_key}
+                dataKey={selectedX}
                 tick={{ fontSize: 11, fill: '#64748B' }}
                 axisLine={{ stroke: '#CBD5E1' }}
                 tickLine={false}
@@ -177,8 +198,8 @@ export default function ChartView({ chartSpec }) {
                 tickFormatter={(val) => (val >= 1000 ? `${(val / 1000).toFixed(1)}k` : val)}
               />
               <Tooltip content={<CustomTooltip />} />
-              {y_keys.length > 1 && <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }} />}
-              {y_keys.map((yKey, index) => (
+              {activeYKeys.length > 1 && <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }} />}
+              {activeYKeys.map((yKey, index) => (
                 <Line
                   key={yKey}
                   type="monotone"
@@ -203,7 +224,7 @@ export default function ChartView({ chartSpec }) {
               </defs>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
               <XAxis
-                dataKey={x_key}
+                dataKey={selectedX}
                 tick={{ fontSize: 11, fill: '#64748B' }}
                 axisLine={{ stroke: '#CBD5E1' }}
                 tickLine={false}
@@ -214,7 +235,7 @@ export default function ChartView({ chartSpec }) {
                 tickLine={false}
               />
               <Tooltip content={<CustomTooltip />} />
-              {y_keys.map((yKey, index) => (
+              {activeYKeys.map((yKey, index) => (
                 <Area
                   key={yKey}
                   type="monotone"
@@ -234,8 +255,8 @@ export default function ChartView({ chartSpec }) {
               <Tooltip content={<CustomTooltip />} />
               <Pie
                 data={data}
-                dataKey={y_keys[0]}
-                nameKey={x_key}
+                dataKey={selectedY}
+                nameKey={selectedX}
                 cx="50%"
                 cy="50%"
                 innerRadius={60}
@@ -256,8 +277,8 @@ export default function ChartView({ chartSpec }) {
           {selectedType === 'scatter' && (
             <ScatterChart margin={{ top: 10, right: 20, left: 0, bottom: 25 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-              <XAxis dataKey={x_key} name={labels[x_key] || x_key} tick={{ fontSize: 11 }} />
-              <YAxis dataKey={y_keys[0]} name={labels[y_keys[0]] || y_keys[0]} tick={{ fontSize: 11 }} />
+              <XAxis dataKey={selectedX} name={labels[selectedX] || selectedX} tick={{ fontSize: 11 }} />
+              <YAxis dataKey={selectedY} name={labels[selectedY] || selectedY} tick={{ fontSize: 11 }} />
               <Tooltip cursor={{ strokeDasharray: '3 3' }} />
               <Scatter name="Points" data={data} fill="#1A73E8" />
             </ScatterChart>

@@ -225,7 +225,7 @@ export default function DataTable({
                     <button
                       type="button"
                       onClick={resetToApiChoice}
-                      className="text-[#1A73E8] hover:text-[#1557B0] hover:underline font-semibold cursor-pointer flex items-center gap-1"
+                      className="text-[#1A73E8] hover:text-[#0284C7] hover:underline font-semibold cursor-pointer flex items-center gap-1"
                     >
                       <Sparkles className="w-3 h-3 text-[#1A73E8]" />
                       <span>API Default</span>
@@ -251,7 +251,7 @@ export default function DataTable({
                         className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs cursor-pointer select-none transition-colors ${
                           isVisible
                             ? 'bg-[#F8FAFD] text-[#1E293B] hover:bg-[#E8F0FE]/70'
-                            : 'text-[#94A3B8] hover:bg-slate-50'
+                            : 'text-[#5F6368] hover:bg-slate-50'
                         }`}
                       >
                         <div className="flex items-center gap-2 truncate pr-2">
@@ -295,7 +295,7 @@ export default function DataTable({
       </div>
 
       {/* Scrollable Table Container with Sticky Header */}
-      <div className="overflow-auto max-h-[460px] relative scrollbar-thin">
+      <div className="overflow-auto max-h-[460px] print:max-h-none print:overflow-visible relative scrollbar-thin">
         <table className="w-full text-left text-xs border-collapse">
           <thead className="bg-[#F8FAFD] sticky top-0 z-10 border-b border-[#E2E8F0] text-[#5F6368] shadow-2xs">
             <tr>
@@ -320,7 +320,7 @@ export default function DataTable({
                           <ArrowDown className="w-3 h-3 text-[#1A73E8]" />
                         )
                       ) : (
-                        <ArrowUpDown className="w-3 h-3 text-[#94A3B8] opacity-50" />
+                        <ArrowUpDown className="w-3 h-3 text-[#5F6368] opacity-50" />
                       )}
                     </div>
                   </th>
@@ -337,8 +337,8 @@ export default function DataTable({
               </tr>
             ) : (
               processedRows.map((row, rIdx) => (
-                <tr key={rIdx} className="hover:bg-[#F8FAFD] transition-colors">
-                  <td className="py-2 px-4 text-center text-[#94A3B8] font-mono text-[11px]">
+                <tr key={rIdx} className="hover:bg-slate-50 transition-colors">
+                  <td className="py-2 px-4 text-center text-[#5F6368] font-mono text-[11px]">
                     {rIdx + 1}
                   </td>
                   {displayedColumns.map((col) => {
@@ -347,7 +347,7 @@ export default function DataTable({
                     return (
                       <td
                         key={col.name}
-                        className={`py-2 px-4 ${isNum ? 'font-mono text-right' : 'text-[#334155]'}`}
+                        className={`py-2 px-4 ${isNum ? 'font-mono text-right' : ''}`}
                       >
                         {val === null || val === undefined
                           ? '—'

@@ -1,7 +1,40 @@
 # Text2Insight 📊
-### Natural Language AI Data Analyst & Safe Execution Sandbox
+### Autonomous Natural Language Interface for E-Commerce Data Analysis and Visualization
 
-**Text2Insight** is a full-stack data analytics application built with a **Python FastAPI** backend and a **React + Recharts** frontend. It translates natural language questions into executable SQL or Pandas code, runs the code inside a multi-layered safety sandbox, and delivers interactive data tables, dynamic charts, and executive insights styled in a refined **monochromatic blue** theme (`#1A73E8` primary).
+**Text2Insight** is a full-stack conversational analytics platform built with a **Python FastAPI** backend and a **React + Recharts** frontend. Designed for e-commerce and business teams without requiring SQL or Python expertise, it translates natural language business questions into validated SQL or Python/Pandas code, executes them inside a read-only safety sandbox across CSV files, Excel spreadsheets, JSON files, and PostgreSQL databases, and delivers interactive data tables, smart visualizations, executive insights, and downloadable PDF reports.
+
+---
+
+## 📖 Introduction & Objectives
+
+Extracting customer, product, and sales insights typically requires SQL and Python expertise. **Text2Insight** empowers merchants, marketing, and operations teams to uncover customer purchasing behaviors, sales trends, inventory metrics, and data-driven insights using plain English.
+
+**Objectives:**
+- Translate natural language business questions into executable **SQL queries** and **Python/Pandas** code.
+- Support open-source models (including **LoRA/QLoRA** fine-tuned Qwen models via Ollama) alongside cloud LLM providers (Groq, Gemini, Qwen Cloud) and a built-in local fallback.
+- Safely execute generated queries on **CSV product catalogs**, **Excel operational sheets**, **JSON files**, and **PostgreSQL transaction databases** inside a strict read-only sandbox.
+- Automatically select meaningful visualizations, generate executive insights, and export complete analysis reports to **PDF**.
+
+---
+
+## 🔄 Methodology
+
+1. **Dataset / Database Ingestion:** Ingests CSV product catalogs, Excel supplier/order sheets, JSON files, or PostgreSQL order/customer tables via an import-first landing page.
+2. **Schema Extraction:** Extracts column names, inferred data types (`INTEGER`, `FLOAT`, `DATETIME`, `STRING`, `BOOLEAN`), and sample values into a structured schema prompt.
+3. **Natural Language Question:** The user submits a commercial question (e.g., *"Show top 5 categories by sales this month"*).
+4. **LLM Processing & Code Generation:** Synthesizes standard read-only SQL (DuckDB / PostgreSQL) or Python/Pandas code.
+5. **Multi-Layered Safety Sandbox:** Enforces read-only SQL (`SELECT`/`WITH` only) and Python AST validation before execution with a 5-second timeout.
+6. **Smart Visualization & Insights:** Deterministically chooses columns (`choose_columns`, excluding ID-like columns) and chart types (`choose_chart`: `bar`, `line`, `pie`, or `none` when a chart adds no value), with optional combined LLM axis/insight refinement and UI override dropdowns.
+7. **Report Export:** Generates and downloads a formatted multi-page PDF analysis report (`POST /api/query/export-pdf`).
+
+---
+
+## 🎯 Applications
+
+- **Commercial Analytics:** Enables non-technical marketing and sales teams to query revenue and sales trends in natural language.
+- **Inventory Monitoring:** Answers warehouse and stock-level questions directly from PostgreSQL tables or spreadsheets.
+- **Customer Retention Analysis:** Analyzes order data to identify repeat buyers, churn risk, and top-performing segments.
+- **Executive Decision-Making:** Delivers immediate charts, summaries, and downloadable PDF reports for fast decision-making.
 
 ---
 
@@ -130,3 +163,18 @@ backend\venv\Scripts\python.exe backend\test_backend.py
 | **Pandas AST Sandbox** | Blocks all `import` statements, `open()`, `eval()`, `exec()`, `os`, `sys`, `subprocess`, `requests`, and export methods (`to_csv`, `to_excel`). |
 | **Execution Timeouts** | Thread-isolated execution with 5-second watchdog timer prevents CPU exhaustion or hang conditions. |
 | **PostgreSQL Isolation** | Runs inside an enforced `SET TRANSACTION READ ONLY` session with server statement timeout. |
+
+---
+
+## 👥 Project Team & Academic Details
+
+- **Department:** CD (Semester 5, Academic Year 2026–27)
+- **Area of Specialization:** AI/ML, Data Analytics for E-Commerce
+- **Project Guide:** Prof. Harshitha K
+
+| Sl. No. | Name | USN |
+| :--- | :--- | :--- |
+| 1 | Chinmay S P | `4VP24CD009` |
+| 2 | Ranjith | `4VP24CD033` |
+| 3 | Swasthik M S | `4VP24CD043` |
+| 4 | Vipreeth A | `4VP24CD049` |

@@ -7,13 +7,10 @@
 
 ## ✨ Key Features
 
-- **Multi-Source Data Ingestion:**
-  - 📁 **CSV & Excel Uploads:** Instant drag-and-drop ingestion with automatic column data type inference (`INTEGER`, `FLOAT`, `DATETIME`, `STRING`, `BOOLEAN`).
+- **Multi-Source Data Ingestion (Import-First Workflow):**
+  - 🚀 **Import-First Landing Page:** Opens directly on the **Import / Switch Dataset** view (`ImportSwitchPage`) so you can upload a file or connect a database before entering the analytics workspace.
+  - 📁 **CSV, Excel & JSON Uploads:** Instant drag-and-drop ingestion with automatic column data type inference (`INTEGER`, `FLOAT`, `DATETIME`, `STRING`, `BOOLEAN`) and schema preview.
   - 🐘 **PostgreSQL Connection:** Connect directly to any PostgreSQL database with credentials or connection strings.
-  - 📦 **Pre-loaded Curated Datasets:** 1-click loading for:
-    - *SaaS Customer Subscriptions & Churn* (120 accounts, MRR, NPS, ticket volume)
-    - *Global E-Commerce Sales & Deliveries* (160 retail transactions across categories & regions)
-    - *Tech Giants Financial Performance 2024* (Quarterly revenue, net income, R&D spend)
 
 - **Natural Language to Code (SQL & Pandas):**
   - **Google Gemini Integration:** Connect your Gemini API Key (`gemini-3.8-flash` or `gemini-3.5-flash-lite`) for multi-step analytical reasoning.
@@ -29,8 +26,9 @@
 
 - **Comprehensive Analytical Output:**
   - 💡 **Executive Insight Card:** Generates a headline summary, key metric badges (e.g. leader, average, total), and actionable takeaway bullets.
-  - 📈 **Interactive Charts (Recharts):** Automatically recommends the best chart type (Bar, Line, Area, Pie/Donut, Scatter) with custom tooltips, responsive layout, and interactive type switching.
-  - 📋 **Data Table:** Interactive pagination, client-side sorting, column type badges, cross-field search filter, and 1-click CSV export.
+  - 📈 **Smart Chart Selection & Interactive Charts (Recharts):** Deterministic `choose_columns` and `choose_chart` rules select the best chart (`bar`, `line`, `pie`, or `none` when a chart adds no value, such as single-value, text-only, empty, or >50-row results), excluding ID-like columns from numeric axes. When multiple numeric candidates exist, a single combined LLM call refines axes, chart type, and insight with rule-based validation & fallback. Includes **Type**, **X**, and **Y** override dropdowns in the UI.
+  - 📋 **Data Table:** Continuous scrollable table with sticky header, client-side sorting, column visibility toggle, column type badges, cross-field search filter, and 1-click CSV export.
+  - 📄 **1-Click PDF Report Export:** Immediately downloads a formatted multi-page PDF analysis report (`POST /api/query/export-pdf`) containing the executive insight, embedded chart visualization (omitted cleanly when `chart_type` is `"none"`), data table, and executed code.
   - 💻 **Code & Sandbox Inspector:** Review the exact executed code with execution time (in ms), safety audit verification details, and an **in-browser code editor** to edit code and re-run safely.
 
 - **Design & Aesthetics:**
@@ -57,23 +55,24 @@ mini_project/
 │   │   ├── engine/
 │   │   │   ├── safety.py        # SQL sanitizer & Pandas AST sandbox
 │   │   │   ├── executor.py      # DuckDB & pg8000 safe runner
-│   │   │   ├── generator.py     # Gemini / Groq / Smart-local code gen
-│   │   │   └── insights.py      # Dynamic chart spec & analytical insight gen
-│   │   └── data/
-│   │       └── sample_data.py   # Curated SaaS, E-Commerce, and Tech datasets
+│   │   │   ├── generator.py     # Gemini / Groq / Ollama code & JSON gen
+│   │   │   ├── insights.py      # Column/chart selection & insight gen
+│   │   │   └── pdf_report.py    # Pure-Python PDF 1.4 report generator
+│   ├── tests/
+│   │   └── test_choose_chart.py # Unit tests for chart & column rules
 │   ├── test_backend.py          # Backend test suite
 │   └── venv/                    # Python virtual environment
 ├── frontend/
 │   ├── src/
 │   │   ├── components/
-│   │   │   ├── Navbar.jsx       # Header, active dataset badge, settings
+│   │   │   ├── Navbar.jsx       # Header, active dataset badge, navigation
+│   │   │   ├── ImportSwitchPage.jsx # Import-first landing & schema preview
 │   │   │   ├── QuerySection.jsx # Natural language input & starter chips
 │   │   │   ├── InsightCard.jsx  # Structured summary & metric badges
-│   │   │   ├── ChartView.jsx    # Recharts dynamic visualization
-│   │   │   ├── DataTable.jsx    # Paginated, searchable, exportable table
+│   │   │   ├── ChartView.jsx    # Recharts visualization & axis/type overrides
+│   │   │   ├── DataTable.jsx    # Scrollable, searchable, exportable table
 │   │   │   ├── CodeInspector.jsx# Code viewer, editor & safety audit
-│   │   │   ├── DatasetModal.jsx # Samples, file upload & PostgreSQL modal
-│   │   │   └── ApiKeyModal.jsx  # LLM provider & API key configuration
+│   │   │   └── DatasetModal.jsx # Quick file upload & PostgreSQL modal
 │   │   ├── App.jsx              # Main React dashboard application
 │   │   └── index.css            # Monochromatic blue theme styling
 │   ├── vite.config.js           # Vite config with API proxy

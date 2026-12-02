@@ -488,29 +488,6 @@ export default function App() {
               </div>
             )}
 
-            {/* Query History Chips */}
-            {history.length > 1 && (
-              <div className="no-print pt-4 border-t border-[#E2E8F0] flex items-center gap-2 overflow-x-auto text-xs text-[#5F6368]">
-                <History className="w-3.5 h-3.5 text-[#1A73E8] shrink-0" />
-                <span className="font-semibold text-[#1E293B] shrink-0">Recent queries:</span>
-                <div className="flex gap-2">
-                  {history.slice(1, 5).map((item, idx) => (
-                    <button
-                      key={idx}
-                      onClick={() => {
-                        setQuestion(item.question);
-                        executeNaturalQuery(item.question);
-                      }}
-                      className="px-2.5 py-1 rounded-lg bg-white border border-[#E2E8F0] hover:border-[#1A73E8] hover:text-[#1A73E8] transition-colors truncate max-w-[200px] cursor-pointer"
-                      title={item.question}
-                    >
-                      {item.question}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
           </div>
         )}
 

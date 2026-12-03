@@ -19,6 +19,7 @@ export default function App() {
 
   // Application State
   const [currentDataset, setCurrentDataset] = useState(null);
+  const [datasetsList, setDatasetsList] = useState([]);
   const [question, setQuestion] = useState('');
   const [mode, setMode] = useState('auto'); // 'auto', 'sql', 'pandas'
   const [loading, setLoading] = useState(false);
@@ -60,6 +61,18 @@ export default function App() {
     fetchInitialData();
   }, []);
 
+  const refreshDatasetsList = async () => {
+    try {
+      const listRes = await fetch('/api/datasets/all');
+      if (listRes.ok) {
+        const listData = await listRes.json();
+        setDatasetsList(Array.isArray(listData) ? listData : []);
+      }
+    } catch (err) {
+      console.error('Failed to refresh datasets list:', err);
+    }
+  };
+
   const fetchInitialData = async () => {
     try {
       // Check current active dataset if one exists in backend
@@ -72,6 +85,7 @@ export default function App() {
           setCurrentDataset(null);
         }
       }
+      await refreshDatasetsList();
     } catch (err) {
       console.error('Failed to load initial dataset metadata:', err);
     }
@@ -174,32 +188,64 @@ export default function App() {
     }
   };
 
-  // Upload File (Transitions to workspace with empty insights until user asks)
-  const handleUploadFile = async (file) => {
+  // Upload Single or Multiple Files (stays on Import page so user can inspect or upload more)
+  const handleUploadFile = async (fileOrFiles) => {
+    const files = Array.isArray(fileOrFiles)
+      ? fileOrFiles
+      : fileOrFiles instanceof FileList
+      ? Array.from(fileOrFiles)
+      : fileOrFiles
+      ? [fileOrFiles]
+      : [];
+    if (files.length === 0) return;
+
     setLoading(true);
     setQueryError(null);
     try {
       const formData = new FormData();
-      formData.append('file', file);
+      const mergeParam = currentDataset ? '?merge=true' : '';
+      let endpoint = `/api/datasets/upload${mergeParam}`;
+      if (files.length > 1) {
+        endpoint = `/api/datasets/upload-multiple${mergeParam}`;
+        files.forEach((f) => formData.append('files', f));
+      } else {
+        formData.append('file', files[0]);
+      }
 
-      const res = await fetch('/api/datasets/upload', {
+      const res = await fetch(endpoint, {
         method: 'POST',
         body: formData
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'Failed to upload file');
+      if (!res.ok) throw new Error(data.detail || 'Failed to upload file(s)');
 
       setCurrentDataset(data.dataset);
+      await refreshDatasetsList();
       setIsDatasetModalOpen(false);
       setQueryResult(null);
       setQuestion('');
-      setActiveView('workspace');
     } catch (err) {
       setQueryError(err.message);
       throw err;
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Remove a dataset from the combined workspace
+  const handleDeleteDataset = async (datasetId) => {
+    if (!datasetId) return;
+    try {
+      const res = await fetch(`/api/datasets/${datasetId}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Failed to remove dataset');
+      setCurrentDataset(data.active_dataset || null);
+      setQueryResult(null);
+      setQuestion('');
+      await refreshDatasetsList();
+    } catch (err) {
+      setQueryError(err.message);
     }
   };
 
@@ -358,9 +404,11 @@ export default function App() {
         {activeView === 'import' ? (
           <ImportSwitchPage
             currentDataset={currentDataset}
+            datasetsList={datasetsList}
             onUploadFile={handleUploadFile}
             onConnectPostgres={handleConnectPostgres}
             onContinueToWorkspace={handleContinueToWorkspace}
+            onDeleteDataset={handleDeleteDataset}
             loading={loading}
           />
         ) : (

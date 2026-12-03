@@ -158,3 +158,21 @@ def test_validate_llm_chart_choice_falls_back_on_invalid_or_negative_pie():
         "category", "revenue", "bar"
     )
     assert (x, y, chart, ins) == ("category", "revenue", "pie", "Revenue by category.")
+
+
+def test_text_time_columns_choose_x_and_line():
+    for col_name, vals in [
+        ("month", ["April 2025", "May 2025", "June 2025"]),
+        ("period_m", ["April 2025", "May 2025", "June 2025"]),
+        ("period_q", ["Q1 2025", "Q2 2025", "Q3 2025"]),
+        ("yr_label", ["2023", "2024", "2025"]),
+        ("period_day", ["15 April 2025", "16 April 2025", "17 April 2025"]),
+    ]:
+        df = pd.DataFrame({
+            "category": ["A", "B", "C"],
+            col_name: vals,
+            "revenue": [100.0, 200.0, 300.0],
+        })
+        cols = choose_columns(df)
+        assert cols["x"] == col_name, f"Expected x={col_name}, got {cols['x']}"
+        assert choose_chart(df, x=cols["x"], y=cols["y"]) == "line"

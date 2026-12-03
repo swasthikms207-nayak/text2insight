@@ -3,6 +3,67 @@
  * BEFORE running any natural language user prompt.
  */
 
+const GENERIC_WORDS = new Set([
+  'the', 'a', 'an', 'all', 'each', 'every', 'data', 'dataset', 'table', 'records',
+  'rows', 'column', 'columns', 'items', 'values', 'results', 'count', 'number',
+  'total', 'value', 'trend', 'distribution', 'summary', 'top', 'bottom', 'first',
+  'last', 'highest', 'lowest', 'most', 'least', 'more', 'less', 'it', 'them',
+  'this', 'that', 'these', 'those', 'here', 'there', 'group', 'category',
+  'rate', 'percentage', 'percent', 'ratio', 'score', 'amount', 'level', 'average', 'avg',
+  'sum', 'mean', 'median', 'minimum', 'maximum', 'min', 'max', 'chart', 'graph', 'plot',
+  'month', 'monthly', 'year', 'yearly', 'week', 'weekly', 'day', 'daily',
+  'quarter', 'quarterly', 'hour', 'date', 'revenue', 'sales', 'profit', 'growth',
+  'per', 'share', 'difference', 'order', 'orders', 'customer', 'customers',
+  'seller', 'sellers', 'product', 'products', 'delivered', 'canceled', 'cancelled',
+  'previous', 'next', 'current'
+]);
+
+function sequenceSimilarity(a, b) {
+  if (a === b) return 1.0;
+  if (!a || !b) return 0.0;
+  const queue = [[0, a.length, 0, b.length]];
+  let matches = 0;
+  while (queue.length > 0) {
+    const [alo, ahi, blo, bhi] = queue.pop();
+    let bestI = alo;
+    let bestJ = blo;
+    let bestSize = 0;
+    const j2len = new Map();
+    for (let i = alo; i < ahi; i++) {
+      const newj2len = new Map();
+      for (let j = blo; j < bhi; j++) {
+        if (a[i] === b[j]) {
+          const k = (j2len.get(j - 1) || 0) + 1;
+          newj2len.set(j, k);
+          if (k > bestSize) {
+            bestSize = k;
+            bestI = i - k + 1;
+            bestJ = j - k + 1;
+          }
+        }
+      }
+      j2len.clear();
+      for (const [k, v] of newj2len) j2len.set(k, v);
+    }
+    if (bestSize > 0) {
+      matches += bestSize;
+      if (alo < bestI && blo < bestJ) queue.push([alo, bestI, blo, bestJ]);
+      if (bestI + bestSize < ahi && bestJ + bestSize < bhi) {
+        queue.push([bestI + bestSize, ahi, bestJ + bestSize, bhi]);
+      }
+    }
+  }
+  return (2.0 * matches) / (a.length + b.length);
+}
+
+function isCloseColumnTypo(cand, knownCols, threshold = 0.85) {
+  if (cand.length < 4) return false;
+  for (const col of knownCols) {
+    if (sequenceSimilarity(cand, col) >= threshold) return true;
+  }
+  return false;
+}
+
 export function validatePromptRules(question, currentDataset) {
   const trimmed = question ? question.trim() : '';
 
@@ -154,53 +215,6 @@ export function validatePromptRules(question, currentDataset) {
         rule: 'Off-topic',
         message: 'Off-topic query: Questions must be focused on analyzing the uploaded dataset. Jokes, general conversation, and general coding tasks are not supported.'
       };
-    }
-  }
-
-  // Rule 8: Missing data (refuse if column/table not in schema, list available columns)
-  if (currentDataset?.columns && currentDataset.columns.length > 0) {
-    const availableCols = currentDataset.columns.map(c => c.name || '');
-    const availableColsLower = new Set(availableCols.map(c => c.toLowerCase()));
-    const GENERIC_ANALYTICS_WORDS = new Set([
-      'the', 'a', 'an', 'all', 'each', 'every', 'data', 'dataset', 'table', 'records',
-      'rows', 'column', 'columns', 'items', 'values', 'results', 'count', 'number',
-      'total', 'value', 'trend', 'distribution', 'summary', 'top', 'bottom', 'first',
-      'last', 'highest', 'lowest', 'most', 'least', 'more', 'less', 'it', 'them',
-      'this', 'that', 'these', 'those', 'here', 'there', 'group', 'category',
-      'rate', 'percentage', 'ratio', 'score', 'amount', 'level', 'average', 'avg',
-      'sum', 'mean', 'median', 'minimum', 'maximum', 'chart', 'graph', 'plot'
-    ]);
-
-    const tableMatch = lower.match(/\b(?:from|in)\s+table\s+['"]?([a-zA-Z_][a-zA-Z0-9_]*)['"]?/i);
-    if (tableMatch) {
-      const refTable = tableMatch[1].toLowerCase();
-      if (!['df', 'data', 'dataset'].includes(refTable)) {
-        return {
-          isValid: false,
-          rule: 'Missing data',
-          message: `The requested table '${tableMatch[1]}' is not in the schema. Available columns in active dataset: ${availableCols.join(', ')}.`
-        };
-      }
-    }
-
-    const colPatterns = [
-      /\b(?:column|field|attribute)\s+['"]?([a-zA-Z_][a-zA-Z0-9_]*)['"]?/gi,
-      /\b(?:group\s+by|filter\s+by|sort\s+by|order\s+by|breakdown\s+by)\s+['"]?([a-zA-Z_][a-zA-Z0-9_]*)['"]?/gi,
-      /\b(?:sum|avg|average|mean|median|min|max|total)\s+(?:of\s+)?['"]?([a-zA-Z_][a-zA-Z0-9_]*)['"]?/gi,
-      /\b(?:show|find|list|get)\s+(?:me\s+)?(?:the\s+)?([a-zA-Z_][a-zA-Z0-9_]*)\s+(?:by|for|of|per|in|where)\b/gi
-    ];
-    for (const pat of colPatterns) {
-      let m;
-      while ((m = pat.exec(lower)) !== null) {
-        const cand = m[1].toLowerCase();
-        if (!availableColsLower.has(cand) && !GENERIC_ANALYTICS_WORDS.has(cand)) {
-          return {
-            isValid: false,
-            rule: 'Missing data',
-            message: `The requested column '${m[1]}' was not found in the dataset schema. Available columns are: ${availableCols.join(', ')}.`
-          };
-        }
-      }
     }
   }
 

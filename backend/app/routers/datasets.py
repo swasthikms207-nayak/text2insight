@@ -1,11 +1,13 @@
 import io
 import json
+import re
 import uuid
 from datetime import datetime
+from typing import List, Tuple
 import pandas as pd
 import numpy as np
 import pg8000.native
-from fastapi import APIRouter, UploadFile, File, HTTPException
+from fastapi import APIRouter, UploadFile, File, HTTPException, Query
 from fastapi.responses import Response
 
 from ..models import DatasetMeta, PostgresConnectRequest
@@ -20,6 +22,7 @@ router = APIRouter(prefix="/api/datasets", tags=["datasets"])
 
 # In-memory storage for datasets and configs
 DATASETS_CACHE: dict[str, pd.DataFrame] = {}
+MULTI_DATASETS_CACHE: dict[str, dict[str, pd.DataFrame]] = {}
 METADATA_CACHE: dict[str, DatasetMeta] = {}
 POSTGRES_CONFIGS: dict[str, dict] = {}
 ACTIVE_DATASET_ID: str = ""
@@ -122,13 +125,22 @@ def load_sample_dataset(sample_id: str):
     }
 
 
-@router.post("/upload")
-async def upload_dataset_file(file: UploadFile = File(...)):
-    """Uploads CSV, Excel (.xlsx, .xls), or JSON (.json, .jsonl) dataset."""
-    global ACTIVE_DATASET_ID
-    filename = file.filename or "uploaded_dataset"
-    content = await file.read()
+def _clean_table_name(filename: str, existing: set) -> str:
+    stem = re.sub(r"\.[^.]+$", "", filename or "table")
+    clean = re.sub(r"[^a-zA-Z0-9_]", "_", stem).strip("_").lower() or "table"
+    if clean[0].isdigit():
+        clean = f"t_{clean}"
+    base = clean
+    idx = 2
+    while clean in existing or clean in ("df", "dataset"):
+        clean = f"{base}_{idx}"
+        idx += 1
+    existing.add(clean)
+    return clean
 
+
+def _parse_uploaded_file(filename: str, content: bytes) -> Tuple[pd.DataFrame, str]:
+    """Parses CSV, Excel (.xlsx, .xls), or JSON (.json, .jsonl) into a DataFrame."""
     try:
         lower_name = filename.lower()
         if lower_name.endswith(".csv"):
@@ -140,13 +152,11 @@ async def upload_dataset_file(file: UploadFile = File(...)):
         elif lower_name.endswith((".json", ".jsonl")):
             source_type = "json"
             raw_text = content.decode("utf-8", errors="replace").strip()
-            # Try standard JSON parsing
             try:
                 parsed_json = json.loads(raw_text)
                 if isinstance(parsed_json, list):
                     df = pd.DataFrame(parsed_json)
                 elif isinstance(parsed_json, dict):
-                    # Check for standard wrapped lists (e.g., {"data": [...]}, {"records": [...]}, etc.)
                     found_list = None
                     for key in ["data", "records", "items", "rows", "results", "table"]:
                         if key in parsed_json and isinstance(parsed_json[key], list) and len(parsed_json[key]) > 0:
@@ -162,10 +172,8 @@ async def upload_dataset_file(file: UploadFile = File(...)):
                 else:
                     raise ValueError("JSON must contain an array of objects or key-value mappings.")
             except (json.JSONDecodeError, ValueError):
-                # Try newline-delimited JSON Lines (.jsonl)
                 df = pd.read_json(io.StringIO(raw_text), lines=True)
         else:
-            # Automatic detection fallback
             raw_str = content.decode("utf-8", errors="ignore").strip()
             if raw_str.startswith("{") or raw_str.startswith("["):
                 try:
@@ -182,30 +190,140 @@ async def upload_dataset_file(file: UploadFile = File(...)):
                 df = pd.read_csv(io.BytesIO(content))
                 source_type = "csv"
     except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Failed to parse dataset file: {str(e)}")
+        raise HTTPException(status_code=400, detail=f"Failed to parse '{filename}': {str(e)}")
 
     if df.empty:
-        raise HTTPException(status_code=400, detail="The uploaded file contains no data rows.")
+        raise HTTPException(status_code=400, detail=f"The uploaded file '{filename}' contains no data rows.")
 
-    # Ensure all column names are clean strings
     df.columns = [str(c) for c in df.columns]
-
-    # Convert complex nested objects (dicts/lists) to JSON strings for DuckDB compatibility
     for col in df.columns:
         if df[col].dtype == object:
             has_nested = df[col].apply(lambda x: isinstance(x, (dict, list))).any()
             if has_nested:
                 df[col] = df[col].apply(lambda x: json.dumps(x, default=str) if isinstance(x, (dict, list)) else x)
 
+    return df, source_type
+
+
+def _build_multi_workspace(tables_map: dict[str, pd.DataFrame]) -> DatasetMeta:
+    """Creates and activates a combined multi-table workspace from tables_map."""
+    global ACTIVE_DATASET_ID
+    all_columns = []
+    for tname, tdf in tables_map.items():
+        t_meta = build_dataset_meta(tname, tname, "table", tdf)
+        for col_info in t_meta.columns:
+            all_columns.append({
+                "name": f"{tname}.{col_info['name']}",
+                "type": col_info["type"],
+                "sample": col_info.get("sample", []),
+            })
+
+    first_df = next(iter(tables_map.values()))
+    multi_id = f"multi-{uuid.uuid4().hex[:8]}"
+    DATASETS_CACHE[multi_id] = first_df
+    MULTI_DATASETS_CACHE[multi_id] = tables_map
+
+    combined_name = f"{len(tables_map)} datasets ({', '.join(tables_map.keys())})"
+    multi_meta = DatasetMeta(
+        id=multi_id,
+        name=combined_name,
+        source_type="multi",
+        row_count=sum(len(d) for d in tables_map.values()),
+        column_count=len(all_columns),
+        columns=all_columns,
+        sample_rows=[
+            {str(k): clean_for_json(v) for k, v in rec.items()}
+            for rec in first_df.head(5).to_dict(orient="records")
+        ],
+        created_at=datetime.utcnow().isoformat() + "Z",
+    )
+    METADATA_CACHE[multi_id] = multi_meta
+    ACTIVE_DATASET_ID = multi_id
+    return multi_meta
+
+
+def _existing_tables_for_merge() -> dict[str, pd.DataFrame]:
+    """Returns existing tables from the active dataset when merging additional uploads."""
+    if not ACTIVE_DATASET_ID:
+        return {}
+    if ACTIVE_DATASET_ID in MULTI_DATASETS_CACHE:
+        return dict(MULTI_DATASETS_CACHE[ACTIVE_DATASET_ID])
+    if ACTIVE_DATASET_ID in DATASETS_CACHE and ACTIVE_DATASET_ID in METADATA_CACHE:
+        used: set = set()
+        tname = _clean_table_name(METADATA_CACHE[ACTIVE_DATASET_ID].name, used)
+        return {tname: DATASETS_CACHE[ACTIVE_DATASET_ID]}
+    return {}
+
+
+@router.post("/upload")
+async def upload_dataset_file(
+    file: UploadFile = File(...),
+    merge: bool = Query(False),
+):
+    """Uploads CSV, Excel (.xlsx, .xls), or JSON (.json, .jsonl) dataset."""
+    global ACTIVE_DATASET_ID
+    filename = file.filename or "uploaded_dataset"
+    content = await file.read()
+    df, source_type = _parse_uploaded_file(filename, content)
+
     dataset_id = f"ds-{uuid.uuid4().hex[:8]}"
     DATASETS_CACHE[dataset_id] = df
     meta = build_dataset_meta(dataset_id, filename, source_type, df)
     METADATA_CACHE[dataset_id] = meta
-    ACTIVE_DATASET_ID = dataset_id
 
+    if merge and ACTIVE_DATASET_ID:
+        tables_map = _existing_tables_for_merge()
+        used = set(tables_map.keys())
+        tname = _clean_table_name(filename, used)
+        tables_map[tname] = df
+        if len(tables_map) > 1:
+            multi_meta = _build_multi_workspace(tables_map)
+            return {
+                "message": f"Added '{filename}' to combined workspace ({len(tables_map)} datasets).",
+                "dataset": multi_meta,
+            }
+
+    ACTIVE_DATASET_ID = dataset_id
     return {
         "message": f"Successfully loaded '{filename}' ({len(df)} rows, {len(df.columns)} columns).",
         "dataset": meta
+    }
+
+
+@router.post("/upload-multiple")
+async def upload_multiple_datasets(
+    files: List[UploadFile] = File(...),
+    merge: bool = Query(False),
+):
+    """Uploads multiple datasets at once into a combined multi-table workspace for cross-dataset analysis."""
+    if not files:
+        raise HTTPException(status_code=400, detail="No files were provided.")
+
+    if len(files) == 1 and not (merge and ACTIVE_DATASET_ID):
+        return await upload_dataset_file(files[0], merge=merge)
+
+    tables_map: dict[str, pd.DataFrame] = _existing_tables_for_merge() if (merge and ACTIVE_DATASET_ID) else {}
+    used_names: set = set(tables_map.keys())
+
+    for f in files:
+        filename = f.filename or "dataset"
+        content = await f.read()
+        df, source_type = _parse_uploaded_file(filename, content)
+        tname = _clean_table_name(filename, used_names)
+        tables_map[tname] = df
+
+        single_id = f"ds-{uuid.uuid4().hex[:8]}"
+        DATASETS_CACHE[single_id] = df
+        METADATA_CACHE[single_id] = build_dataset_meta(single_id, filename, source_type, df)
+
+    multi_meta = _build_multi_workspace(tables_map)
+    return {
+        "message": f"Successfully loaded {len(tables_map)} datasets for combined analysis.",
+        "dataset": multi_meta,
+        "tables": [
+            {"name": t, "row_count": len(d), "column_count": len(d.columns)}
+            for t, d in tables_map.items()
+        ],
     }
 
 
@@ -267,7 +385,7 @@ def connect_postgres(req: PostgresConnectRequest):
 
 @router.get("/all")
 def list_datasets():
-    """Lists all registered datasets."""
+    """Lists all registered individual datasets."""
     return [
         {
             "id": meta.id,
@@ -278,7 +396,42 @@ def list_datasets():
             "is_active": meta.id == ACTIVE_DATASET_ID
         }
         for meta in METADATA_CACHE.values()
+        if meta.source_type != "multi"
     ]
+
+
+@router.delete("/{dataset_id}")
+def delete_dataset(dataset_id: str):
+    """Removes a dataset from cache and updates the active dataset if needed."""
+    global ACTIVE_DATASET_ID
+    if dataset_id not in METADATA_CACHE:
+        raise HTTPException(status_code=404, detail="Dataset not found.")
+    DATASETS_CACHE.pop(dataset_id, None)
+    METADATA_CACHE.pop(dataset_id, None)
+    MULTI_DATASETS_CACHE.pop(dataset_id, None)
+    POSTGRES_CONFIGS.pop(dataset_id, None)
+
+    remaining = [m for m in METADATA_CACHE.values() if m.source_type != "multi"]
+    if not remaining:
+        DATASETS_CACHE.clear()
+        METADATA_CACHE.clear()
+        MULTI_DATASETS_CACHE.clear()
+        ACTIVE_DATASET_ID = ""
+    elif ACTIVE_DATASET_ID == dataset_id or ACTIVE_DATASET_ID in MULTI_DATASETS_CACHE:
+        if len(remaining) == 1:
+            ACTIVE_DATASET_ID = remaining[0].id
+        else:
+            used: set = set()
+            tables_map = {
+                _clean_table_name(m.name, used): DATASETS_CACHE[m.id]
+                for m in remaining if m.id in DATASETS_CACHE
+            }
+            _build_multi_workspace(tables_map)
+
+    return {
+        "message": "Dataset removed.",
+        "active_dataset": METADATA_CACHE.get(ACTIVE_DATASET_ID),
+    }
 
 
 @router.get("/current")

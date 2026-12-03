@@ -1,0 +1,139 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [7 0 R 9 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Length 8770 >>
+stream
+0.102 0.451 0.910 rg 40.00 748.00 515.00 62.00 re f
+BT /F2 14.5 Tf 1.000 1.000 1.000 rg 1 0 0 1 54.00 788.00 Tm (Text2Insight - Complete Workflow & Tech Stack) Tj ET
+BT /F1 8.5 Tf 0.910 0.940 1.000 rg 1 0 0 1 54.00 770.00 Tm (Autonomous Natural Language Interface for E-Commerce Data Analysis and Visualization) Tj ET
+BT /F1 8.0 Tf 0.910 0.940 1.000 rg 1 0 0 1 54.00 755.00 Tm (Department: CD  |  Semester: 5  |  Academic Year: 2026-27  |  Guide: Prof. Harshitha K) Tj ET
+BT /F2 9.0 Tf 0.102 0.451 0.910 rg 1 0 0 1 40.00 720.00 Tm (1. COMPLETE APPLICATION WORKFLOW) Tj ET
+1.00 w 0.824 0.890 0.988 RG 40.00 715.00 m 555.00 715.00 l S
+BT /F2 10.0 Tf 0.102 0.451 0.910 rg 1 0 0 1 40.00 701.00 Tm (1. Import-First Landing & Multi-Dataset Ingestion) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 688.00 Tm (Opens on the Import / Switch Dataset view \(ImportSwitchPage.jsx\). Users can upload one or) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 676.00 Tm (multiple CSV, Excel \(.xlsx/.xls\), or JSON files at once \(/api/datasets/upload,) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 664.00 Tm (/api/datasets/upload-multiple\), add more datasets sequentially \(?merge=true\) while staying) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 652.00 Tm (on the Import page, remove datasets \(DELETE /api/datasets/{id}\), or connect to PostgreSQL.) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 640.00 Tm (Backend \(datasets.py\) infers column types and builds a combined multi-table workspace.) Tj ET
+BT /F2 10.0 Tf 0.102 0.451 0.910 rg 1 0 0 1 40.00 623.00 Tm (2. Natural Language Prompt & Validation) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 610.00 Tm (Users click Continue to Analysis, enter a business question in QuerySection.jsx, and pick) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 598.00 Tm (a mode \(auto, sql, or pandas\). Client-side validatePromptRules and server-side) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 586.00 Tm (validate_user_prompt \(safety.py\) validate the prompt across all loaded table schemas) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 574.00 Tm (before LLM processing.) Tj ET
+BT /F2 10.0 Tf 0.102 0.451 0.910 rg 1 0 0 1 40.00 557.00 Tm (3. LLM Code Generation \(Single & Multi-Table\)) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 544.00 Tm (generate_code_and_reasoning \(generator.py\) sends the schema\(s\) of all uploaded tables to) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 532.00 Tm (the provider chain \(Groq -> Gemini -> Local Ollama / QLoRA\), returning JSON with code,) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 520.00 Tm (code_type \(sql/pandas\), and reasoning -- including cross-table JOINs or Pandas merges when) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 508.00 Tm (multiple datasets are loaded.) Tj ET
+BT /F2 10.0 Tf 0.102 0.451 0.910 rg 1 0 0 1 40.00 491.00 Tm (4. Multi-Layered Safety Sandbox) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 478.00 Tm (SQL mode \(validate_sql_safety\) enforces SELECT/WITH-only queries and blocks DDL/DML) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 466.00 Tm (mutations and stacked semicolons. Pandas mode \(validate_pandas_safety\) parses the Python) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 454.00 Tm (AST and blocks imports, open\(\), eval\(\), exec\(\), os/sys/subprocess/socket, and export) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 442.00 Tm (methods.) Tj ET
+BT /F2 10.0 Tf 0.102 0.451 0.910 rg 1 0 0 1 40.00 425.00 Tm (5. Sandboxed Execution) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 412.00 Tm (Flat files run in-memory via DuckDB \(execute_sql_duckdb, registering all uploaded tables\)) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 400.00 Tm (or Pandas \(execute_pandas_safe, exposing each table by name and in tables dict\) with a) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 388.00 Tm (5-second timeout. PostgreSQL queries run inside SET TRANSACTION READ ONLY via pg8000) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 376.00 Tm (\(executor.py\).) Tj ET
+BT /F2 10.0 Tf 0.102 0.451 0.910 rg 1 0 0 1 40.00 359.00 Tm (6. Column Selection, Chart Rules & Insights) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 346.00 Tm (choose_columns\(df\) selects x \(first date col, else first category/text col\) and) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 334.00 Tm (y_candidates \(numeric cols excluding IDs\). choose_chart\(df, requested, x, y\) returns none,) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 322.00 Tm (bar, line, or pie. If multiple numeric candidates exist, one combined LLM call refines {x,) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 310.00 Tm (y, chart, insight} and is validated against df.columns and choose_chart rules with rule-) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 298.00 Tm (based fallback.) Tj ET
+BT /F2 10.0 Tf 0.102 0.451 0.910 rg 1 0 0 1 40.00 281.00 Tm (7. Interactive Dashboard & 1-Click PDF Export) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 268.00 Tm (InsightCard and DataTable always render \(scrollable table, sorting, search, column) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 256.00 Tm (visibility toggle, CSV export\). ChartView renders only when chart_type != none and) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 244.00 Tm (includes Type, X, and Y override dropdowns. Download PDF captures the chart SVG as JPEG) Tj ET
+BT /F1 8.6 Tf 0.200 0.250 0.330 rg 1 0 0 1 48.00 232.00 Tm (and posts to /api/query/export-pdf \(pdf_report.py\) for immediate .pdf download.) Tj ET
+BT /F2 9.0 Tf 0.102 0.451 0.910 rg 1 0 0 1 40.00 209.00 Tm (2. TECH STACK) Tj ET
+1.00 w 0.824 0.890 0.988 RG 40.00 204.00 m 555.00 204.00 l S
+0.910 0.941 0.996 rg 0.50 w 0.824 0.890 0.988 RG 40.00 172.00 515.00 18.00 re B
+BT /F2 8.0 Tf 0.102 0.451 0.910 rg 1 0 0 1 46.00 177.50 Tm (Layer) Tj ET
+BT /F2 8.0 Tf 0.102 0.451 0.910 rg 1 0 0 1 151.00 177.50 Tm (Technologies) Tj ET
+BT /F2 8.0 Tf 0.102 0.451 0.910 rg 1 0 0 1 426.00 177.50 Tm (Key Files) Tj ET
+1.000 1.000 1.000 rg 0.30 w 0.886 0.910 0.941 RG 40.00 154.00 515.00 18.00 re B
+BT /F2 7.8 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 159.50 Tm (Frontend UI) Tj ET
+BT /F1 7.8 Tf 0.118 0.161 0.231 rg 1 0 0 1 151.00 159.50 Tm (React 19.3, Vite 8.3, Tailwind CSS 4.3, Lucide React 1.61) Tj ET
+BT /F3 7.6 Tf 0.118 0.161 0.231 rg 1 0 0 1 426.00 159.50 Tm (frontend/package.json) Tj ET
+0.985 0.990 0.998 rg 0.30 w 0.886 0.910 0.941 RG 40.00 136.00 515.00 18.00 re B
+BT /F2 7.8 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 141.50 Tm (Charts) Tj ET
+BT /F1 7.8 Tf 0.118 0.161 0.231 rg 1 0 0 1 151.00 141.50 Tm (Recharts 3.10 \(Bar, Line, Area, Pie, Scatter + axis overrides\)) Tj ET
+BT /F3 7.6 Tf 0.118 0.161 0.231 rg 1 0 0 1 426.00 141.50 Tm (ChartView.jsx) Tj ET
+1.000 1.000 1.000 rg 0.30 w 0.886 0.910 0.941 RG 40.00 118.00 515.00 18.00 re B
+BT /F2 7.8 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 123.50 Tm (Backend API) Tj ET
+BT /F1 7.8 Tf 0.118 0.161 0.231 rg 1 0 0 1 151.00 123.50 Tm (Python, FastAPI >=0.115, Uvicorn >=0.30, Pydantic >=2.0) Tj ET
+BT /F3 7.6 Tf 0.118 0.161 0.231 rg 1 0 0 1 426.00 123.50 Tm (backend/requirements.txt) Tj ET
+0.985 0.990 0.998 rg 0.30 w 0.886 0.910 0.941 RG 40.00 100.00 515.00 18.00 re B
+BT /F2 7.8 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 105.50 Tm (Data & Execution) Tj ET
+BT /F1 7.8 Tf 0.118 0.161 0.231 rg 1 0 0 1 151.00 105.50 Tm (DuckDB >=1.0, Pandas >=2.2, OpenPyXL >=3.1, pg8000 >=1.31) Tj ET
+BT /F3 7.6 Tf 0.118 0.161 0.231 rg 1 0 0 1 426.00 105.50 Tm (executor.py) Tj ET
+1.000 1.000 1.000 rg 0.30 w 0.886 0.910 0.941 RG 40.00 82.00 515.00 18.00 re B
+BT /F2 7.8 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 87.50 Tm (LLM Providers) Tj ET
+BT /F1 7.8 Tf 0.118 0.161 0.231 rg 1 0 0 1 151.00 87.50 Tm (Groq API, Google Gemini \(google-genai\), Local Ollama / QLoRA) Tj ET
+BT /F3 7.6 Tf 0.118 0.161 0.231 rg 1 0 0 1 426.00 87.50 Tm (generator.py) Tj ET
+0.985 0.990 0.998 rg 0.30 w 0.886 0.910 0.941 RG 40.00 64.00 515.00 18.00 re B
+BT /F2 7.8 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 69.50 Tm (PDF Generation) Tj ET
+BT /F1 7.8 Tf 0.118 0.161 0.231 rg 1 0 0 1 151.00 69.50 Tm (Custom zero-dependency Python PDF 1.4 builder \(JPEG XObjects\)) Tj ET
+BT /F3 7.6 Tf 0.118 0.161 0.231 rg 1 0 0 1 426.00 69.50 Tm (pdf_report.py) Tj ET
+1.000 1.000 1.000 rg 0.30 w 0.886 0.910 0.941 RG 40.00 46.00 515.00 18.00 re B
+BT /F2 7.8 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 51.50 Tm (Unified Server) Tj ET
+BT /F1 7.8 Tf 0.118 0.161 0.231 rg 1 0 0 1 151.00 51.50 Tm (FastAPI serving /api/* + compiled frontend/dist on port 8000) Tj ET
+BT /F3 7.6 Tf 0.118 0.161 0.231 rg 1 0 0 1 426.00 51.50 Tm (run_app.py, main.py) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 6 0 R >>
+endobj
+8 0 obj
+<< /Length 1104 >>
+stream
+0.910 0.941 0.996 rg 0.50 w 0.824 0.890 0.988 RG 40.00 780.00 515.00 18.00 re B
+BT /F2 8.0 Tf 0.102 0.451 0.910 rg 1 0 0 1 46.00 785.50 Tm (Layer) Tj ET
+BT /F2 8.0 Tf 0.102 0.451 0.910 rg 1 0 0 1 151.00 785.50 Tm (Technologies) Tj ET
+BT /F2 8.0 Tf 0.102 0.451 0.910 rg 1 0 0 1 426.00 785.50 Tm (Key Files) Tj ET
+0.985 0.990 0.998 rg 0.30 w 0.886 0.910 0.941 RG 40.00 762.00 515.00 18.00 re B
+BT /F2 7.8 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 767.50 Tm (Testing) Tj ET
+BT /F1 7.8 Tf 0.118 0.161 0.231 rg 1 0 0 1 151.00 767.50 Tm (Backend & sandbox suite + deterministic chart/column tests) Tj ET
+BT /F3 7.6 Tf 0.118 0.161 0.231 rg 1 0 0 1 426.00 767.50 Tm (test_backend.py, test_choose_chart.py) Tj ET
+BT /F2 9.0 Tf 0.102 0.451 0.910 rg 1 0 0 1 40.00 742.00 Tm (3. PROJECT TEAM) Tj ET
+1.00 w 0.824 0.890 0.988 RG 40.00 737.00 m 555.00 737.00 l S
+BT /F1 9.0 Tf 0.118 0.161 0.231 rg 1 0 0 1 40.00 723.00 Tm (1. Chinmay S P \(4VP24CD009\)   |   2. Ranjith \(4VP24CD033\)) Tj ET
+BT /F1 9.0 Tf 0.118 0.161 0.231 rg 1 0 0 1 40.00 710.00 Tm (3. Swasthik M S \(4VP24CD043\)  |   4. Vipreeth A \(4VP24CD049\)) Tj ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 8 0 R >>
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000127 00000 n 
+0000000224 00000 n 
+0000000326 00000 n 
+0000000421 00000 n 
+0000009243 00000 n 
+0000009389 00000 n 
+0000010545 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+10691
+%%EOF

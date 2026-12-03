@@ -1,6 +1,7 @@
 import ast
 import re
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 from typing import Tuple, List, Optional, Set
 import pandas as pd
 from ..models import SafetyResult
@@ -64,15 +65,31 @@ ALLOWED_SHORT_TERMS = {
 }
 
 # Generic words that should not be mistaken for missing columns
-GENERIC_ANALYTICS_WORDS = {
+GENERIC_WORDS = {
     "the", "a", "an", "all", "each", "every", "data", "dataset", "table", "records",
     "rows", "column", "columns", "items", "values", "results", "count", "number",
     "total", "value", "trend", "distribution", "summary", "top", "bottom", "first",
     "last", "highest", "lowest", "most", "least", "more", "less", "it", "them",
     "this", "that", "these", "those", "here", "there", "group", "category",
-    "rate", "percentage", "ratio", "score", "amount", "level", "average", "avg",
-    "sum", "mean", "median", "minimum", "maximum", "chart", "graph", "plot"
+    "rate", "percentage", "percent", "ratio", "score", "amount", "level", "average", "avg",
+    "sum", "mean", "median", "minimum", "maximum", "min", "max", "chart", "graph", "plot",
+    "month", "monthly", "year", "yearly", "week", "weekly", "day", "daily",
+    "quarter", "quarterly", "hour", "date", "revenue", "sales", "profit", "growth",
+    "per", "share", "difference", "order", "orders", "customer", "customers",
+    "seller", "sellers", "product", "products", "delivered", "canceled", "cancelled",
+    "previous", "next", "current"
 }
+GENERIC_ANALYTICS_WORDS = GENERIC_WORDS
+
+
+def _is_close_column_typo(cand: str, known_cols: Set[str], threshold: float = 0.85) -> bool:
+    """Returns True if cand is a close typo (>= threshold similarity) of any known column."""
+    if len(cand) < 4:
+        return False
+    for col in known_cols:
+        if SequenceMatcher(None, cand, col).ratio() >= threshold:
+            return True
+    return False
 
 
 def validate_user_prompt(question: str, df: Optional[pd.DataFrame] = None) -> PromptValidationResult:
@@ -239,40 +256,6 @@ def validate_user_prompt(question: str, df: Optional[pd.DataFrame] = None) -> Pr
                 rule_violated="Off-topic",
                 message="Off-topic query: Questions must be focused on analyzing the uploaded dataset. Jokes, general conversation, and general coding tasks are not supported."
             )
-
-    # Rule 8: Missing data (refuse if it needs a column or table not in schema, and list available columns)
-    if df is not None and not df.empty:
-        available_cols = list(df.columns)
-        available_cols_lower = {c.lower(): c for c in df.columns}
-
-        # Check explicit table reference (e.g. from table 'users')
-        table_match = re.search(r"\b(?:from|in)\s+table\s+['\"]?([a-zA-Z_][a-zA-Z0-9_]*)['\"]?", lower_prompt)
-        if table_match:
-            ref_table = table_match.group(1).lower()
-            if ref_table not in {"df", "data", "dataset"}:
-                return PromptValidationResult(
-                    is_valid=False,
-                    rule_violated="Missing data",
-                    message=f"The requested table '{table_match.group(1)}' is not in the schema. The active dataset contains columns: {', '.join(available_cols)}."
-                )
-
-        # Look for explicit column references
-        col_patterns = [
-            r"\b(?:column|field|attribute)\s+['\"]?([a-zA-Z_][a-zA-Z0-9_]*)['\"]?",
-            r"\b(?:group\s+by|filter\s+by|sort\s+by|order\s+by|breakdown\s+by)\s+['\"]?([a-zA-Z_][a-zA-Z0-9_]*)['\"]?",
-            r"\b(?:sum|avg|average|mean|median|min|max|total)\s+(?:of\s+)?['\"]?([a-zA-Z_][a-zA-Z0-9_]*)['\"]?",
-            r"\b(?:show|find|list|get)\s+(?:me\s+)?(?:the\s+)?([a-zA-Z_][a-zA-Z0-9_]*)\s+(?:by|for|of|per|in|where)\b"
-        ]
-        for pat in col_patterns:
-            matches = re.finditer(pat, lower_prompt)
-            for m in matches:
-                cand = m.group(1).lower()
-                if cand not in available_cols_lower and cand not in GENERIC_ANALYTICS_WORDS:
-                    return PromptValidationResult(
-                        is_valid=False,
-                        rule_violated="Missing data",
-                        message=f"The requested column '{m.group(1)}' was not found in the dataset schema. Available columns are: {', '.join(available_cols)}."
-                    )
 
     # Rule 9: Ambiguous (ask one clarifying question if too vague, e.g. "show the best ones")
     AMBIGUOUS_PATTERNS = [

@@ -1,4 +1,5 @@
 import json
+import re
 import pandas as pd
 import numpy as np
 from typing import Dict, Any, List, Optional, Tuple
@@ -22,7 +23,14 @@ def _is_datetime_series(series: pd.Series, col_name: Any) -> bool:
     if has_date_name:
         return True
 
-    sample = non_null.astype(str).head(10)
+    sample = non_null.astype(str).str.strip().head(10)
+    time_pattern = re.compile(
+        r"^(\d{4}|\d{4}-\d{2}|\d{4}-\d{2}-\d{2}|\d{4}-Q[1-4]|Q[1-4]\s+\d{4}|[A-Za-z]+\s+\d{4}|\d{1,2}\s+[A-Za-z]+\s+\d{4})$",
+        re.IGNORECASE,
+    )
+    if bool(sample.apply(lambda v: bool(time_pattern.match(v))).all()):
+        return True
+
     try:
         parsed = pd.to_datetime(sample, errors="coerce", format="mixed")
         return bool(parsed.notna().all())

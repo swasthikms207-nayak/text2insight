@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
 import {
   Upload, Database, Server, Check, ArrowRight, Table,
-  FileSpreadsheet, AlertCircle, Sparkles, ShieldCheck
+  FileSpreadsheet, AlertCircle, Sparkles, ShieldCheck, Trash2
 } from 'lucide-react';
 
 export default function ImportSwitchPage({
   currentDataset,
+  datasetsList = [],
   onUploadFile,
   onConnectPostgres,
   onContinueToWorkspace,
+  onDeleteDataset,
   loading
 }) {
   const [activeTab, setActiveTab] = useState('upload'); // 'upload' | 'postgres' | 'schema'
@@ -28,22 +30,30 @@ export default function ImportSwitchPage({
   const [pgLoading, setPgLoading] = useState(false);
   const [pgError, setPgError] = useState('');
 
-  const handleFileUpload = async (file) => {
-    if (!file) return;
+  const handleFileUpload = async (filesInput) => {
+    const files = filesInput instanceof FileList
+      ? Array.from(filesInput)
+      : Array.isArray(filesInput)
+      ? filesInput
+      : filesInput
+      ? [filesInput]
+      : [];
+    if (files.length === 0) return;
     setUploadLoading(true);
     setUploadError('');
     try {
-      await onUploadFile(file);
+      await onUploadFile(files);
     } catch (err) {
-      setUploadError(err.message || 'Failed to upload file');
+      setUploadError(err.message || 'Failed to upload file(s)');
     } finally {
       setUploadLoading(false);
     }
   };
 
   const handleFileChange = (e) => {
-    if (e.target.files && e.target.files[0]) {
-      handleFileUpload(e.target.files[0]);
+    if (e.target.files && e.target.files.length > 0) {
+      handleFileUpload(e.target.files);
+      e.target.value = '';
     }
   };
 
@@ -61,8 +71,8 @@ export default function ImportSwitchPage({
     e.preventDefault();
     e.stopPropagation();
     setDragActive(false);
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      handleFileUpload(e.dataTransfer.files[0]);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      handleFileUpload(e.dataTransfer.files);
     }
   };
 
@@ -122,6 +132,57 @@ export default function ImportSwitchPage({
             <span>Continue to Analysis</span>
             <ArrowRight className="w-4 h-4" />
           </button>
+        </div>
+      )}
+
+      {/* Uploaded Datasets List */}
+      {datasetsList.length > 0 && (
+        <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[#1A73E8] flex items-center gap-1.5">
+              <Database className="w-3.5 h-3.5" />
+              <span>Uploaded Datasets ({datasetsList.length})</span>
+            </h2>
+            <span className="text-[11px] text-[#5F6368]">
+              {datasetsList.length > 1
+                ? 'All uploaded datasets are combined and ready to analyze together'
+                : 'Upload more datasets below or click Continue to Analysis'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {datasetsList.map((ds) => (
+              <div
+                key={ds.id}
+                className="p-3.5 rounded-xl border border-[#D2E3FC] bg-[#F8FAFD] flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-[#1E293B] truncate" title={ds.name}>
+                      {ds.name}
+                    </span>
+                    <span className="text-[10px] uppercase font-bold text-[#1A73E8] bg-[#E8F0FE] px-2 py-0.5 rounded-full shrink-0">
+                      {ds.source_type}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#5F6368]">
+                    {ds.row_count} rows • {ds.column_count} columns
+                  </p>
+                </div>
+
+                {onDeleteDataset && (
+                  <button
+                    type="button"
+                    onClick={() => onDeleteDataset(ds.id)}
+                    title="Remove dataset"
+                    className="p-1.5 rounded-lg border border-[#E2E8F0] bg-white text-[#5F6368] hover:text-red-600 hover:border-red-200 transition-colors cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
@@ -193,16 +254,17 @@ export default function ImportSwitchPage({
                 
                 <div className="space-y-1">
                   <p className="text-base font-bold text-[#1E293B]">
-                    Click to browse or drag & drop your data file
+                    Click to browse or drag & drop one or multiple data files at once
                   </p>
                   <p className="text-xs text-[#5F6368]">
-                    Supported formats: <span className="font-semibold text-[#1A73E8]">.CSV</span>, <span className="font-semibold text-[#1A73E8]">.XLSX</span>, <span className="font-semibold text-[#1A73E8]">.XLS</span>, or <span className="font-semibold text-[#1A73E8]">.JSON</span> (up to 50MB)
+                    Supported formats: <span className="font-semibold text-[#1A73E8]">.CSV</span>, <span className="font-semibold text-[#1A73E8]">.XLSX</span>, <span className="font-semibold text-[#1A73E8]">.XLS</span>, or <span className="font-semibold text-[#1A73E8]">.JSON</span> — select multiple files to analyze & join them together
                   </p>
                 </div>
 
                 <input
                   id="main-file-input"
                   type="file"
+                  multiple
                   accept=".csv, .xlsx, .xls, .json, .jsonl"
                   className="hidden"
                   onChange={handleFileChange}
@@ -214,7 +276,7 @@ export default function ImportSwitchPage({
                   className="mt-2 px-5 py-2.5 bg-[#1A73E8] hover:bg-[#1557B0] text-white text-xs font-semibold rounded-xl shadow-xs transition-colors flex items-center gap-2 cursor-pointer"
                 >
                   <Upload className="w-4 h-4" />
-                  {uploadLoading ? 'Uploading and parsing schema...' : 'Choose File from Computer'}
+                  {uploadLoading ? 'Uploading and parsing schemas...' : 'Choose File(s) from Computer'}
                 </button>
               </div>
 

@@ -43,6 +43,59 @@ def clean_for_json(val: Any) -> Any:
     return str(val)
 
 
+def clean_result_df(df: pd.DataFrame) -> pd.DataFrame:
+    """Formats datetime columns and rounds long-decimal floats before sending results to frontend."""
+    if df is None:
+        return None
+    if isinstance(df, pd.Series):
+        df = df.to_frame()
+    if not isinstance(df, pd.DataFrame) or df.empty:
+        return df
+
+    out = df.copy()
+    for col in out.columns:
+        series = out[col]
+        is_dt = pd.api.types.is_datetime64_any_dtype(series)
+        if not is_dt and series.dtype == object:
+            non_null_obj = series.dropna()
+            if not non_null_obj.empty and non_null_obj.apply(lambda v: isinstance(v, (date, datetime, pd.Timestamp))).all():
+                series = pd.to_datetime(series, errors="coerce")
+                is_dt = True
+
+        if is_dt:
+            non_null = series.dropna()
+            if non_null.empty:
+                continue
+            is_first_of_month = bool(
+                (non_null.dt.day == 1).all()
+                and (non_null.dt.hour == 0).all()
+                and (non_null.dt.minute == 0).all()
+                and (non_null.dt.second == 0).all()
+                and (non_null.dt.microsecond == 0).all()
+            )
+            if is_first_of_month:
+                fmt = "%B %Y"
+            else:
+                fmt = "%Y-%m-%d"
+
+            out[col] = series.apply(lambda v: v.strftime(fmt) if pd.notna(v) else None)
+            continue
+
+        if pd.api.types.is_float_dtype(series):
+            non_null = series.dropna()
+            if non_null.empty:
+                continue
+            has_long_decimals = any(
+                "." in str(float(v)) and len(str(float(v)).split(".", 1)[1]) > 2
+                for v in non_null
+                if not math.isnan(float(v)) and not math.isinf(float(v))
+            )
+            if has_long_decimals:
+                out[col] = series.round(2)
+
+    return out
+
+
 def df_to_json_result(df: pd.DataFrame, max_rows: int = 1000) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], int]:
     """Converts a DataFrame to column definitions and JSON-safe rows."""
     if df is None or not isinstance(df, (pd.DataFrame, pd.Series)):
@@ -86,8 +139,14 @@ def df_to_json_result(df: pd.DataFrame, max_rows: int = 1000) -> Tuple[List[Dict
     return columns, rows, total_rows
 
 
-def execute_sql_duckdb(query: str, df: pd.DataFrame, table_name: str = "dataset", timeout_sec: int = 5) -> Tuple[pd.DataFrame, float]:
-    """Executes SQL against an in-memory DuckDB instance containing the DataFrame."""
+def execute_sql_duckdb(
+    query: str,
+    df: pd.DataFrame,
+    table_name: str = "dataset",
+    timeout_sec: int = 5,
+    extra_tables: Optional[Dict[str, pd.DataFrame]] = None,
+) -> Tuple[pd.DataFrame, float]:
+    """Executes SQL against an in-memory DuckDB instance containing the DataFrame(s)."""
     start_time = time.perf_counter()
     
     def _run():
@@ -96,6 +155,9 @@ def execute_sql_duckdb(query: str, df: pd.DataFrame, table_name: str = "dataset"
         con.register(table_name, df)
         con.register("dataset", df)
         con.register("df", df)
+        if extra_tables:
+            for tname, tdf in extra_tables.items():
+                con.register(tname, tdf)
         
         rel = con.execute(query)
         result_df = rel.df()
@@ -147,7 +209,12 @@ def execute_sql_postgres(query: str, pg_config: Dict[str, Any], timeout_sec: int
     return res_df, exec_time
 
 
-def execute_pandas_safe(code: str, df: pd.DataFrame, timeout_sec: int = 5) -> Tuple[pd.DataFrame, float]:
+def execute_pandas_safe(
+    code: str,
+    df: pd.DataFrame,
+    timeout_sec: int = 5,
+    extra_tables: Optional[Dict[str, pd.DataFrame]] = None,
+) -> Tuple[pd.DataFrame, float]:
     """Executes Pandas code in a sandboxed execution namespace with strict timeouts."""
     start_time = time.perf_counter()
     cleaned_code = clean_code_block(code, "python")
@@ -162,6 +229,10 @@ def execute_pandas_safe(code: str, df: pd.DataFrame, timeout_sec: int = 5) -> Tu
         "df": df.copy(),
         "result_df": None
     }
+    if extra_tables:
+        safe_locals["tables"] = {k: v.copy() for k, v in extra_tables.items()}
+        for tname, tdf in extra_tables.items():
+            safe_locals[tname] = tdf.copy()
     
     def _run():
         # Compile and execute

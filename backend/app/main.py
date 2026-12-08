@@ -1,4 +1,6 @@
+import logging
 import os
+from contextlib import asynccontextmanager
 from dotenv import load_dotenv
 
 # Load environment variables from .env
@@ -9,11 +11,26 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from .routers import datasets, query, llm
+from .engine.generator import check_ollama_health
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    ollama_status = check_ollama_health()
+    if ollama_status["reachable"] and ollama_status["model_installed"]:
+        logger.info("[Startup] %s", ollama_status["message"])
+    else:
+        logger.warning("[Startup] %s", ollama_status["message"])
+    yield
+
 
 app = FastAPI(
     title="Text2Insight - AI Data Analyst Engine",
     description="Natural language to SQL & Pandas analytics engine with safety sandbox, table, charts, and insights.",
-    version="1.0.0"
+    version="1.0.0",
+    lifespan=lifespan,
 )
 
 # CORS configuration
@@ -32,7 +49,10 @@ app.include_router(llm.router)
 
 @app.get("/api/health")
 def health():
-    return {"status": "healthy"}
+    return {
+        "status": "healthy",
+        "ollama": check_ollama_health(),
+    }
 
 # Mount frontend static build if it exists
 frontend_dist = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "dist"))

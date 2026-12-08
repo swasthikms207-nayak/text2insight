@@ -134,6 +134,7 @@ def execute_natural_language_query(req: QueryRequest):
             model_name=req.model_name,
             base_url=req.base_url,
             extra_tables=extra_tables,
+            is_postgres=(meta.source_type == "postgres"),
         )
     except Exception as e:
         return QueryResponse(
@@ -222,6 +223,7 @@ def execute_natural_language_query(req: QueryRequest):
                     model_name=req.model_name,
                     base_url=req.base_url,
                     extra_tables=extra_tables,
+                    is_postgres=(meta.source_type == "postgres"),
                 )
                 if code_type == "none":
                     friendly_msg = reasoning or "The loaded dataset does not contain the data needed to answer this question."

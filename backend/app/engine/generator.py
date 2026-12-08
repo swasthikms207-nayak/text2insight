@@ -122,12 +122,18 @@ def _build_schema_prompt(
     question: str,
     mode: str,
     extra_tables: Optional[Dict[str, pd.DataFrame]] = None,
+    is_postgres: bool = False,
 ) -> str:
     """Formats one or multiple DataFrame schemas and the question for LLM prompts."""
     target_lang = mode.upper() if mode in ['sql', 'pandas'] else 'SQL'
     out_type = mode if mode in ['sql', 'pandas'] else 'sql'
+    dialect_note = (
+        "\n- Database Engine: PostgreSQL. Use valid PostgreSQL SQL syntax (e.g., TO_CHAR / DATE_TRUNC instead of DuckDB strftime)."
+        if is_postgres and out_type == "sql"
+        else ""
+    )
 
-    if extra_tables and len(extra_tables) > 1:
+    if extra_tables and len(extra_tables) >= 1:
         table_blocks = []
         for tname, tdf in extra_tables.items():
             table_blocks.append(
@@ -135,7 +141,12 @@ def _build_schema_prompt(
             )
         all_tables_text = "\n\n".join(table_blocks)
         table_names = ", ".join(f"`{t}`" for t in extra_tables.keys())
-        return f"""Multiple Datasets Loaded: {table_names}
+        header = (
+            f"Multiple Datasets Loaded: {table_names}"
+            if len(extra_tables) > 1
+            else f"Table Loaded: {table_names}"
+        )
+        return f"""{header}
 
 {all_tables_text}
 
@@ -144,7 +155,7 @@ User Question: "{question}"
 
 Generate clean, efficient, safe {target_lang} code that answers the user's question (joining or comparing across tables when relevant).
 Remember:
-- In SQL: read-only query over the registered table names ({table_names}).
+- In SQL: read-only query over the registered table names ({table_names}).{dialect_note}
 - In Pandas: each table is available as a DataFrame variable by its table name ({table_names}) or via `tables['<name>']`. Assign final output to `result_df`. No imports.
 - Respond ONLY with a valid JSON object matching:
 {{"code": "<code string>", "code_type": "{out_type}", "reasoning": "<explanation>"}}
@@ -160,7 +171,7 @@ User Question: "{question}"
 
 Generate clean, efficient, safe {target_lang} code that directly answers the user's question.
 Remember:
-- In SQL: read-only query over table `df`.
+- In SQL: read-only query over table `df`.{dialect_note}
 - In Pandas: assign output to `result_df`. No imports.
 - Respond ONLY with a valid JSON object matching:
 {{"code": "<code string>", "code_type": "{out_type}", "reasoning": "<explanation>"}}
@@ -183,13 +194,14 @@ def generate_with_gemini(
     api_key: str,
     model_name: Optional[str] = "gemini-4-hydrogen",
     extra_tables: Optional[Dict[str, pd.DataFrame]] = None,
+    is_postgres: bool = False,
 ) -> Tuple[str, str, str]:
     """Generates SQL or Pandas code using Google Gemini API (gemini-4-hydrogen with fallback)."""
     from google import genai
     from google.genai import types
 
     chosen_model = model_name or "gemini-4-hydrogen"
-    prompt = _build_schema_prompt(df, question, mode, extra_tables=extra_tables)
+    prompt = _build_schema_prompt(df, question, mode, extra_tables=extra_tables, is_postgres=is_postgres)
 
     try:
         client = genai.Client(api_key=api_key)
@@ -236,6 +248,7 @@ def generate_with_groq(
     api_key: str,
     model_name: Optional[str] = "openai/gpt-oss-120b",
     extra_tables: Optional[Dict[str, pd.DataFrame]] = None,
+    is_postgres: bool = False,
 ) -> Tuple[str, str, str]:
     """Generates SQL or Pandas code using Groq API with ultra-low latency LPU inference."""
     chosen_model = model_name or "openai/gpt-oss-120b"
@@ -246,7 +259,7 @@ def generate_with_groq(
     elif chosen_model in ["qwen-2.5-coder-32b", "qwen-2.5-32b"]:
         chosen_model = "qwen/qwen3.8-27b"
 
-    prompt = _build_schema_prompt(df, question, mode, extra_tables=extra_tables)
+    prompt = _build_schema_prompt(df, question, mode, extra_tables=extra_tables, is_postgres=is_postgres)
 
     headers = {
         "Authorization": f"Bearer {api_key}",
@@ -280,26 +293,83 @@ def generate_with_groq(
         raise RuntimeError(f"Groq API Connection Error ({chosen_model}): {str(e)}")
 
 
+DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434"
+DEFAULT_OLLAMA_MODEL = "qwen2.5-coder:3b"
+OLLAMA_REQUEST_TIMEOUT = 60.0
+
+
+def _get_ollama_config(
+    base_url: Optional[str] = None,
+    model_name: Optional[str] = None,
+) -> Tuple[str, str]:
+    """Resolves Ollama host URL and model name from args or environment variables."""
+    raw_url = (base_url or os.getenv("OLLAMA_BASE_URL") or DEFAULT_OLLAMA_BASE_URL).strip().rstrip("/")
+    if raw_url.endswith("/v1"):
+        raw_url = raw_url[:-3].rstrip("/")
+    chosen_model = (model_name or os.getenv("OLLAMA_MODEL") or DEFAULT_OLLAMA_MODEL).strip()
+    return raw_url, chosen_model
+
+
+def check_ollama_health(
+    base_url: Optional[str] = None,
+    model_name: Optional[str] = None,
+    timeout: float = 3.0,
+) -> Dict[str, Any]:
+    """Checks whether local Ollama is reachable and the configured model is installed."""
+    host, target_model = _get_ollama_config(base_url, model_name)
+    tags_url = f"{host}/api/tags"
+    try:
+        resp = requests.get(tags_url, timeout=timeout)
+        resp.raise_for_status()
+        data = resp.json()
+        raw_models = data.get("models", [])
+        installed_models = [
+            m.get("name") for m in raw_models if isinstance(m, dict) and m.get("name")
+        ]
+        model_installed = any(
+            m == target_model or (":" not in target_model and m == f"{target_model}:latest")
+            for m in installed_models
+        )
+        status_msg = (
+            f"Ollama reachable at {host}; model '{target_model}' is installed."
+            if model_installed
+            else f"Ollama reachable at {host}, but model '{target_model}' is NOT installed. Run: ollama pull {target_model}"
+        )
+        return {
+            "reachable": True,
+            "host": host,
+            "model": target_model,
+            "model_installed": model_installed,
+            "installed_models": installed_models,
+            "message": status_msg,
+        }
+    except Exception as e:
+        return {
+            "reachable": False,
+            "host": host,
+            "model": target_model,
+            "model_installed": False,
+            "installed_models": [],
+            "message": f"Ollama unreachable at {host}: {str(e)}",
+        }
+
+
 def generate_with_local_ollama(
     question: str,
     df: pd.DataFrame,
     mode: str,
     base_url: Optional[str] = None,
-    model_name: Optional[str] = "text2insight-qwen",
+    model_name: Optional[str] = None,
     extra_tables: Optional[Dict[str, pd.DataFrame]] = None,
+    is_postgres: bool = False,
 ) -> Tuple[str, str, str]:
-    """Generates SQL or Pandas code using a local Ollama instance (e.g. QLoRA fine-tuned Qwen)."""
-    chosen_model = model_name or "text2insight-qwen"
-    raw_url = (base_url or "http://localhost:11434/v1").strip().rstrip("/")
-    if not raw_url.endswith("/v1"):
-        endpoint = f"{raw_url}/v1/chat/completions"
-    else:
-        endpoint = f"{raw_url}/chat/completions"
+    """Generates SQL or Pandas code using a local Ollama instance via /api/chat."""
+    host, chosen_model = _get_ollama_config(base_url, model_name)
+    endpoint = f"{host}/api/chat"
 
-    prompt = _build_schema_prompt(df, question, mode, extra_tables=extra_tables)
+    prompt = _build_schema_prompt(df, question, mode, extra_tables=extra_tables, is_postgres=is_postgres)
 
     headers = {
-        "Authorization": "Bearer ollama",
         "Content-Type": "application/json"
     }
     payload = {
@@ -308,11 +378,13 @@ def generate_with_local_ollama(
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": prompt}
         ],
-        "temperature": 0
+        "stream": False,
+        "format": "json",
+        "options": {"temperature": 0},
     }
 
     try:
-        resp = requests.post(endpoint, headers=headers, json=payload, timeout=60.0)
+        resp = requests.post(endpoint, headers=headers, json=payload, timeout=OLLAMA_REQUEST_TIMEOUT)
         if resp.status_code == 404:
             raise RuntimeError(
                 f"Model '{chosen_model}' was not found in local Ollama. "
@@ -321,13 +393,13 @@ def generate_with_local_ollama(
         elif resp.status_code != 200:
             err_detail = resp.text
             try:
-                err_detail = resp.json().get("error", {}).get("message", resp.text)
+                err_detail = resp.json().get("error", resp.text)
             except Exception:
                 pass
             raise RuntimeError(f"Local Ollama Error ({resp.status_code}): {err_detail}")
 
         data = resp.json()
-        content = data["choices"][0]["message"]["content"]
+        content = data.get("message", {}).get("content", "")
         return parse_llm_json_response(content, "Local Qwen Ollama", chosen_model, mode)
     except requests.exceptions.ConnectionError:
         raise RuntimeError(
@@ -349,6 +421,7 @@ def generate_code_and_reasoning(
     model_name: Optional[str] = None,
     base_url: Optional[str] = None,
     extra_tables: Optional[Dict[str, pd.DataFrame]] = None,
+    is_postgres: bool = False,
 ) -> Tuple[str, str, str]:
     """
     Master entry point for NL -> Code generation with prioritized multi-API fallback:
@@ -361,9 +434,14 @@ def generate_code_and_reasoning(
     groq_key = (api_key if provider == "groq" else None) or os.getenv("GROQ_API_KEY") or BACKEND_DEFAULT_GROQ_KEY
     gemini_key = (api_key if provider == "gemini" else None) or os.getenv("GEMINI_API_KEY") or BACKEND_DEFAULT_GEMINI_KEY
 
-    # Build sequence of providers based on priority:
+    # Build sequence of providers based on FORCE_PROVIDER or priority:
     # Default: 1. Groq -> 2. Gemini hydrogen4 -> 3. Local Ollama
-    if provider == "local_ollama":
+    force_provider = os.getenv("FORCE_PROVIDER", "").strip().lower()
+    if force_provider in ("ollama", "local_ollama"):
+        provider_chain = ["local_ollama"]
+    elif force_provider in ("groq", "gemini"):
+        provider_chain = [force_provider]
+    elif provider == "local_ollama":
         provider_chain = ["local_ollama", "groq", "gemini"]
     elif provider == "gemini":
         provider_chain = ["gemini", "groq", "local_ollama"]
@@ -386,6 +464,7 @@ def generate_code_and_reasoning(
                     api_key=key,
                     model_name=model_name if provider == "groq" else "openai/gpt-oss-120b",
                     extra_tables=extra_tables,
+                    is_postgres=is_postgres,
                 )
                 if errors:
                     reasoning = f"{reasoning} [Fallback succeeded after: {'; '.join(errors)}]"
@@ -407,6 +486,7 @@ def generate_code_and_reasoning(
                     api_key=key,
                     model_name=target_model,
                     extra_tables=extra_tables,
+                    is_postgres=is_postgres,
                 )
                 if errors:
                     reasoning = f"{reasoning} [Auto-fallback: {'; '.join(errors)}]"
@@ -415,15 +495,21 @@ def generate_code_and_reasoning(
                 errors.append(f"Gemini failed: {str(e)}")
 
         elif prov == "local_ollama":
-            if base_url or provider == "local_ollama":
+            if (
+                base_url
+                or provider == "local_ollama"
+                or force_provider in ("ollama", "local_ollama")
+                or os.getenv("OLLAMA_BASE_URL")
+            ):
                 try:
                     code, code_type, reasoning = generate_with_local_ollama(
                         question=question,
                         df=df,
                         mode=mode,
                         base_url=base_url,
-                        model_name=model_name or "text2insight-qwen",
+                        model_name=model_name,
                         extra_tables=extra_tables,
+                        is_postgres=is_postgres,
                     )
                     if errors:
                         reasoning = f"{reasoning} [Auto-fallback to Local Ollama after: {'; '.join(errors)}]"
@@ -446,9 +532,10 @@ def retry_code_with_error(
     model_name: Optional[str] = None,
     base_url: Optional[str] = None,
     extra_tables: Optional[Dict[str, pd.DataFrame]] = None,
+    is_postgres: bool = False,
 ) -> Tuple[str, str, str]:
     """Calls the LLM once to fix failed code using the exact execution error and schema."""
-    schema_prompt = _build_schema_prompt(df, question, mode, extra_tables=extra_tables)
+    schema_prompt = _build_schema_prompt(df, question, mode, extra_tables=extra_tables, is_postgres=is_postgres)
     correction_prompt = (
         f"{SYSTEM_PROMPT}\n\n"
         f"{schema_prompt}\n\n"
@@ -508,7 +595,12 @@ def call_llm_json(
     groq_key = (api_key if provider == "groq" else None) or os.getenv("GROQ_API_KEY") or BACKEND_DEFAULT_GROQ_KEY
     gemini_key = (api_key if provider == "gemini" else None) or os.getenv("GEMINI_API_KEY") or BACKEND_DEFAULT_GEMINI_KEY
 
-    if provider == "local_ollama":
+    force_provider = os.getenv("FORCE_PROVIDER", "").strip().lower()
+    if force_provider in ("ollama", "local_ollama"):
+        chain = ["local_ollama"]
+    elif force_provider in ("groq", "gemini"):
+        chain = [force_provider]
+    elif provider == "local_ollama":
         chain = ["local_ollama", "groq", "gemini"]
     elif provider == "gemini":
         chain = ["gemini", "groq", "local_ollama"]
@@ -551,21 +643,28 @@ def call_llm_json(
                     parsed = _extract_json_dict(content)
                     if parsed:
                         return parsed
-            elif prov == "local_ollama" and (base_url or provider == "local_ollama"):
-                b_url = (base_url or "http://localhost:11434/v1").rstrip("/")
+            elif prov == "local_ollama" and (
+                base_url
+                or provider == "local_ollama"
+                or force_provider in ("ollama", "local_ollama")
+                or os.getenv("OLLAMA_BASE_URL")
+            ):
+                host, chosen_model = _get_ollama_config(base_url, model_name)
                 resp = requests.post(
-                    f"{b_url}/chat/completions",
+                    f"{host}/api/chat",
                     headers={"Content-Type": "application/json"},
                     json={
-                        "model": model_name or "text2insight-qwen",
+                        "model": chosen_model,
                         "messages": [{"role": "user", "content": prompt}],
-                        "temperature": 0.1,
+                        "stream": False,
+                        "format": "json",
+                        "options": {"temperature": 0.1},
                     },
-                    timeout=timeout,
+                    timeout=OLLAMA_REQUEST_TIMEOUT,
                 )
                 if resp.status_code == 200:
                     data = resp.json()
-                    content = data["choices"][0]["message"]["content"]
+                    content = data.get("message", {}).get("content", "")
                     parsed = _extract_json_dict(content)
                     if parsed:
                         return parsed

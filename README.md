@@ -49,7 +49,7 @@ Extracting customer, product, and sales insights typically requires SQL and Pyth
   - **Google Gemini Integration:** Connect your Gemini API Key (`gemini-3.8-flash` or `gemini-3.5-flash-lite`) for multi-step analytical reasoning.
   - **Groq API Integration:** Connect your Groq API Key (`openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, or `openai/gpt-oss-20b`) for ultra-low latency LPU analytical code generation.
   - **Qwen Cloud Integration:** Connect via Alibaba DashScope (`qwen-2.5-coder-32b-instruct`, `qwen-plus`, `qwen-turbo`) or Groq (`qwen/qwen3.8-27b`).
-  - **Local Qwen (Ollama / QLoRA):** Run 100% offline with zero API keys using a local Ollama instance (`text2insight-qwen` or `qwen2.5-coder:7b`).
+  - **Local Qwen (Ollama / QLoRA):** Run 100% offline with zero API keys using a local Ollama instance (`qwen2.5-coder:3b` by default via `OLLAMA_MODEL` and `OLLAMA_BASE_URL`).
   - **Built-in Smart Local Engine:** Fully functional out of the box with zero external API key requirements. Handles aggregations, group-bys, top-N rankings, date trends, and complex comparisons.
 
 - **Multi-Layered Safety Sandbox:**
@@ -125,6 +125,14 @@ The backend is configured to serve both the REST API and the compiled React fron
 python run_app.py
 ```
 Open **[http://127.0.0.1:8000](http://127.0.0.1:8000)** in your browser.
+
+#### Environment Variables (`.env.example`)
+- `GROQ_API_KEY` / `GEMINI_API_KEY`: Optional cloud LLM keys.
+- `OLLAMA_BASE_URL`: Local Ollama host URL (default: `http://localhost:11434`).
+- `OLLAMA_MODEL`: Local Ollama model name (default: `qwen2.5-coder:3b`).
+- `FORCE_PROVIDER`: Set to `ollama` to skip Groq and Gemini and test Local Ollama alone.
+
+Check Ollama reachability and model installation via `GET /api/health` or `GET /api/llm/local-status`.
 
 ---
 

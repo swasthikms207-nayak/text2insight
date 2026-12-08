@@ -205,9 +205,8 @@ def _parse_uploaded_file(filename: str, content: bytes) -> Tuple[pd.DataFrame, s
     return df, source_type
 
 
-def _build_multi_workspace(tables_map: dict[str, pd.DataFrame]) -> DatasetMeta:
-    """Creates and activates a combined multi-table workspace from tables_map."""
-    global ACTIVE_DATASET_ID
+def _collect_multi_table_columns(tables_map: dict[str, pd.DataFrame]) -> list[dict]:
+    """Collects table-prefixed column metadata across all tables in tables_map."""
     all_columns = []
     for tname, tdf in tables_map.items():
         t_meta = build_dataset_meta(tname, tname, "table", tdf)
@@ -217,6 +216,13 @@ def _build_multi_workspace(tables_map: dict[str, pd.DataFrame]) -> DatasetMeta:
                 "type": col_info["type"],
                 "sample": col_info.get("sample", []),
             })
+    return all_columns
+
+
+def _build_multi_workspace(tables_map: dict[str, pd.DataFrame]) -> DatasetMeta:
+    """Creates and activates a combined multi-table workspace from tables_map."""
+    global ACTIVE_DATASET_ID
+    all_columns = _collect_multi_table_columns(tables_map)
 
     first_df = next(iter(tables_map.values()))
     multi_id = f"multi-{uuid.uuid4().hex[:8]}"
@@ -355,27 +361,66 @@ def connect_postgres(req: PostgresConnectRequest):
             conn.close()
             raise HTTPException(status_code=400, detail="Connection successful, but no public tables were found in this database.")
 
-        selected_table = req.table_name if req.table_name in tables else tables[0]
+        primary_table = req.table_name if req.table_name in tables else tables[0]
+        preview_limit = 500 if len(tables) <= 10 else 200
 
-        # Fetch sample rows
-        preview_query = f"SELECT * FROM {selected_table} LIMIT 500;"
-        preview_rows = conn.run(preview_query)
-        col_names = [col["name"] for col in conn.columns]
+        tables_map: dict[str, pd.DataFrame] = {}
+        for tname in tables:
+            quoted_table = '"' + tname.replace('"', '""') + '"'
+            preview_query = f"SELECT * FROM {quoted_table} LIMIT {preview_limit};"
+            preview_rows = conn.run(preview_query)
+            col_names = [col["name"] for col in (conn.columns or [])]
+            if not col_names:
+                col_rows = conn.run(
+                    """
+                    SELECT column_name
+                    FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = :tname
+                    ORDER BY ordinal_position;
+                    """,
+                    tname=tname,
+                )
+                col_names = [r[0] for r in col_rows]
+            tables_map[tname] = pd.DataFrame(preview_rows, columns=col_names)
+
         conn.close()
 
-        df = pd.DataFrame(preview_rows, columns=col_names)
         dataset_id = f"pg-{uuid.uuid4().hex[:8]}"
-        
-        DATASETS_CACHE[dataset_id] = df
+        primary_df = tables_map[primary_table]
+        all_columns = _collect_multi_table_columns(tables_map)
+        display_name = (
+            f"PostgreSQL: {primary_table}"
+            if len(tables_map) == 1
+            else f"PostgreSQL: {req.database} ({len(tables_map)} tables)"
+        )
+
+        DATASETS_CACHE[dataset_id] = primary_df
+        MULTI_DATASETS_CACHE[dataset_id] = tables_map
         POSTGRES_CONFIGS[dataset_id] = req.model_dump()
-        meta = build_dataset_meta(dataset_id, f"PostgreSQL: {selected_table}", "postgres", df)
+        meta = DatasetMeta(
+            id=dataset_id,
+            name=display_name,
+            source_type="postgres",
+            row_count=sum(len(d) for d in tables_map.values()),
+            column_count=len(all_columns),
+            columns=all_columns,
+            sample_rows=[
+                {str(k): clean_for_json(v) for k, v in rec.items()}
+                for rec in primary_df.head(5).to_dict(orient="records")
+            ],
+            created_at=datetime.utcnow().isoformat() + "Z",
+        )
         METADATA_CACHE[dataset_id] = meta
         ACTIVE_DATASET_ID = dataset_id
 
         return {
-            "message": f"Connected to PostgreSQL database '{req.database}'. Loaded table '{selected_table}'.",
+            "message": f"Connected to PostgreSQL database '{req.database}'. Loaded {len(tables_map)} table(s).",
             "available_tables": tables,
-            "selected_table": selected_table,
+            "selected_table": primary_table,
+            "tables": [
+                {"name": t, "row_count": len(d), "column_count": len(d.columns)}
+                for t, d in tables_map.items()
+            ],
             "dataset": meta
         }
 
